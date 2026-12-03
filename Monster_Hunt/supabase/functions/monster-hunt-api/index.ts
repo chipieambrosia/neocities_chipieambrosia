@@ -50,7 +50,7 @@ function normalize(value: string) {
 function cleanAnswers(value: unknown, length: number) {
   if (!Array.isArray(value) || value.length !== length) throw new Error('Please answer every question.');
   return value.map((answer) => {
-    if (typeof answer !== 'string' || answer.trim().length === 0 || answer.length > 500) throw new Error('Every answer is required (maximum 500 characters).');
+    if (typeof answer !== 'string' || answer.length > 500) throw new Error('Each answer must be text with a maximum of 500 characters.');
     return answer.trim();
   });
 }
