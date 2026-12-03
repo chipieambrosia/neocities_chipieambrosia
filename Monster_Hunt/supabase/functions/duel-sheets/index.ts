@@ -32,8 +32,8 @@ Deno.serve(async (req: Request) => {
 
     const found = new Map<string, string>();
     // Google Sheets embeds tab metadata in its serialized page bootstrap as [index, 0, "gid", [{"1":[[0,0,"title"], ...]].
-    for (const match of html.matchAll(/\[(\d+),\s*0,\s*\\?"(\d+)"\s*,\s*\[\s*\{\s*\\?"1"\\?\s*:\s*\[\s*\[\d+,\s*\d+,\s*\\?"([^"\\]+)"/g)) {
-      found.set(match[2], match[3]);
+    for (const match of html.matchAll(/\[\d+,\s*0,\\\"(\d+)\\\",\[\{\\\"1\\\":\[\[0,0,\\\"([^\\\"]+)\\\"/g)) {
+      found.set(match[1], match[2]);
     }
     // Keep support for older Google Sheets bootstrap formats.
     for (const match of html.matchAll(/\[\s*\d+\s*,\s*["']([^"'<>]{1,120})["']\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*(\d+)/g)) {
