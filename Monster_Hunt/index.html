@@ -184,11 +184,12 @@
     const link=`${location.origin}${location.pathname}?test=${encodeURIComponent(test.id)}`;
     const line=document.createElement('div');line.className='linkbox';line.textContent=link;
     const actions=document.createElement('div');actions.className='actions';
+    const preview=document.createElement('button');preview.className='btn small ghost';preview.textContent='Dolgozat megtekintése';preview.onclick=()=>window.open(link,'_blank','noopener');
     const copy=document.createElement('button');copy.className='btn small';copy.textContent='Diáklink másolása';copy.onclick=()=>navigator.clipboard.writeText(link).then(()=>copy.textContent='Másolva');
     const board=document.createElement('button');board.className='btn small projection-open';board.textContent='📺 Monster Hunt kivetítése';board.onclick=()=>window.open(`${location.origin}${location.pathname}?board=${encodeURIComponent(test.id)}`,'_blank','noopener');
     const results=document.createElement('button');results.className='btn small primary';results.textContent='Javítás és eredmények';results.onclick=()=>{$('reviewTestSelect').value=test.id;showView('reviewView');loadResults(test.id)};
     const pdf=document.createElement('button');pdf.className='btn small ghost';pdf.textContent='Dolgozat PDF';pdf.onclick=()=>printTest(test.id);
-    actions.append(copy,board,results,pdf);
+    actions.append(preview,copy,board,results,pdf);
     if(test.status!=='closed'){const close=document.createElement('button');close.className='btn small danger';close.textContent='Lezárás';close.onclick=async()=>{if(!confirm('Lezárod ezt a dolgozatot? A diákok utána már nem küldhetnek be és nem szerkeszthetnek választ.'))return;try{await api('close_test',{test_id:test.id});await loadTests()}catch(e){note('archiveNotice',e.message,true)}};actions.append(close)}
     card.append(h,meta,line,actions);return card;
   }
