@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Monster Hunt – átirányítás</title>
+  <style>body{font:16px system-ui,sans-serif;max-width:42rem;margin:10vh auto;padding:1.5rem;color:#172027}a{color:#267b76}</style>
+</head>
+<body>
+  <p>A Monster Hunt új helyére irányítunk. Ha az oldal nem nyílik meg automatikusan, <a id="link">kattints ide</a>.</p>
+  <script>
+    const destination = new URL('https://chipieambrosia.github.io/neocities_chipieambrosia/Monster_Hunt/');
+    destination.search = location.search;
+    destination.hash = location.hash;
+    document.getElementById('link').href = destination.href;
+    location.replace(destination.href);
+  </script>
+</body>
+</html>
