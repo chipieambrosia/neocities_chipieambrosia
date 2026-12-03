@@ -188,7 +188,7 @@
   }
   async function loadDuelTab() {
     const tab=duelSheets.find(s=>String(s.sheetId)===$('duelTab').value);if(!tab)return;clearNote('duelNotice');
-    try{const source=cleanSheetUrl($('duelUrl').value);const data=await sheetRequest(source.id,String(tab.sheetId));duelWords=rowsToWords(data.csv);selected.clear();$('wordPicker').classList.remove('hidden');renderWords();updateGeneratedTestTitle();note('duelNotice',`${duelWords.filter(w=>!w.isBlank).length} attack–block pár beolvasva a „${tab.title}” lapfülről.`)}catch(error){$('wordPicker').classList.add('hidden');note('duelNotice',error.message,true)}
+    try{const source=cleanSheetUrl($('duelUrl').value);const data=await sheetRequest(source.id,String(tab.sheetId));duelWords=rowsToWords(data.csv);selected.clear();$('wordPicker').classList.toggle('hidden',getTestMode()!=='vocab');renderWords();updateGeneratedTestTitle();note('duelNotice',`${duelWords.filter(w=>!w.isBlank).length} attack–block pár beolvasva a „${tab.title}” lapfülről.`)}catch(error){$('wordPicker').classList.add('hidden');note('duelNotice',error.message,true)}
   }
   function getTestMode(){return $('testModeSlider')?.value==='1'?'custom':'vocab'}
   function updateGeneratedTestTitle(){const group=$('groupSelect').value.trim();const tab=duelSheets.find(s=>String(s.sheetId)===$('duelTab').value);const parts=[group,getTestMode()==='custom'?'Saját teszt':(tab?.title||'')];const number=$('testNumber').value.trim();const extra=$('testExtra').value.trim();if(number)parts.push(`${number}. dolgozat`);if(extra)parts.push(extra);$('testTitle').value=parts.filter(Boolean).join(' · ').slice(0,160)}
