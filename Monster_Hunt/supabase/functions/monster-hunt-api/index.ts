@@ -64,8 +64,9 @@ function randomToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return [...bytes].map(x => x.toString(16).padStart(2, '0')).join('');
 }
-async function getTest(testId: string, ownerId?: string) {
-  const filter = `id=eq.${encodeURIComponent(testId)}&select=*&limit=1${ownerId ? `&owner_id=eq.${encodeURIComponent(ownerId)}` : '&status=eq.published'}`;
+async function getTest(testId: string, ownerId?: string, allowClosed = false) {
+  const visibilityFilter = ownerId ? `&owner_id=eq.${encodeURIComponent(ownerId)}` : allowClosed ? '' : '&status=eq.published';
+  const filter = `id=eq.${encodeURIComponent(testId)}&select=*&limit=1${visibilityFilter}`;
   const rows = await db('mh_tests', filter);
   if (!rows?.length) throw new Error('This test is unavailable or closed.');
   const test = rows[0];
@@ -99,7 +100,7 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'GET') {
       const action = url.searchParams.get('action') || '';
       if (action === 'get_test') {
-        const { test, items } = await getTest(url.searchParams.get('test_id') || '');
+        const { test, items } = await getTest(url.searchParams.get('test_id') || '', undefined, true);
         return reply({ ok: true, test: publicTest(test, items) });
       }
       if (action === 'get_submission') {
