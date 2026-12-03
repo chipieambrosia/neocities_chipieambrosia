@@ -110,6 +110,22 @@ Deno.serve(async (req: Request) => {
         const { test, items } = await getTest(url.searchParams.get('test_id') || '', undefined, true);
         return reply({ ok: true, test: publicTest(test, items) });
       }
+      if (action === 'get_leaderboard') {
+        const { test, items } = await getTest(url.searchParams.get('test_id') || '', undefined, true);
+        const submissions = await db('mh_submissions', `test_id=eq.${encodeURIComponent(String(test.id))}&select=id,student_name,final_total,max_total,submitted_at,updated_at&order=submitted_at.asc`);
+        const hunters = submissions.length;
+        const totalHp = Math.floor(hunters * 13 + 5);
+        const damage = submissions.reduce((sum: number, row: Json) => sum + Number(row.final_total || 0), 0);
+        return reply({ ok: true, board: {
+          test_id: test.id, title: test.title, group_name: test.group_name,
+          monster_gif_url: test.monster_gif_url, status: test.status,
+          hunters, damage, total_hp: totalHp, current_hp: Math.max(0, totalHp - damage),
+          submissions: submissions.map((row: Json) => ({
+            id: row.id, student_name: row.student_name, score: Number(row.final_total || 0),
+            max_score: Number(row.max_total || 0), submitted_at: row.submitted_at,
+          })),
+        } });
+      }
       if (action === 'get_submission') {
         const row = await getSubmission(url.searchParams.get('submission_id') || '', url.searchParams.get('token') || '');
         return reply({ ok: true, submission: { id: row.id, test_id: row.test_id, student_name: row.student_name, answers: row.answers, score: Number(row.final_total), max_score: Number(row.max_total) } });
