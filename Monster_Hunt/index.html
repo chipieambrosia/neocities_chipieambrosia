@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101a20">
+<title>Monster Hunt Test Lab</title>
+<style>
+:root{--ink:#172027;--deep:#101a20;--deep2:#1a2931;--panel:#f4efe4;--paper:#fffdf7;--line:#d5c9b3;--muted:#75828a;--gold:#e4b54e;--gold2:#f6d78e;--teal:#267b76;--red:#a94450;--green:#347b56;--shadow:0 12px 32px #07111635}*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#172830,#101a20 58%,#253b40);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}button,input,textarea,select{font:inherit}button{cursor:pointer}.shell{max-width:1180px;margin:auto;padding:20px}.topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;color:#fff;padding:6px 0 18px}.brand{display:flex;align-items:center;gap:12px}.brand-mark{width:44px;height:44px;border-radius:13px;background:linear-gradient(145deg,#eac261,#a65a3e);display:grid;place-items:center;font-size:25px;box-shadow:0 6px 16px #0005}.brand-name{font-weight:900;letter-spacing:.08em;font-size:14px;color:var(--gold2)}.brand-sub{font-size:12px;color:#c6d1d1}.top-actions{display:flex;align-items:center;gap:8px}.pill{border:1px solid #718288;border-radius:999px;padding:7px 12px;color:#e5ecea;font-size:13px}.nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}.nav button{border:1px solid #64777c;background:#1a2a31;color:#dce7e5;padding:9px 13px;border-radius:10px;font-weight:700}.nav button.active{background:var(--gold);border-color:var(--gold);color:#182127}.view{display:none}.view.active{display:block}.panel{background:var(--panel);border:1px solid #fff9;border-radius:18px;padding:22px;box-shadow:var(--shadow);margin-bottom:16px}.panel.paper{background:var(--paper)}.panel.dark{background:var(--deep2);color:#f3f1e8;border-color:#51636a}.eyebrow{text-transform:uppercase;letter-spacing:.16em;font-size:11px;font-weight:900;color:var(--teal)}.dark .eyebrow{color:var(--gold)}h1,h2,h3,p{margin-top:0}h1{font:700 clamp(28px,5vw,43px)/1.1 Georgia,serif;margin:8px 0 10px;color:#1b282b}h2{font:700 25px/1.15 Georgia,serif;margin-bottom:12px}h3{font-size:17px;margin-bottom:8px}.muted{color:var(--muted)}.dark .muted{color:#bdc9c8}.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.row>*{flex:1;min-width:190px}.row .fit{flex:0 0 auto;min-width:0}.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:13px;font-weight:800;color:#36464a}.dark .field label{color:#e4e6de}input,textarea,select{width:100%;border:1px solid #b8b8ac;background:#fffefa;color:#1d292d;border-radius:10px;padding:11px 12px;outline:none}textarea{min-height:86px;resize:vertical}input:focus,textarea:focus,select:focus{border-color:var(--teal);box-shadow:0 0 0 3px #267b7620}.btn{border:0;border-radius:10px;padding:10px 15px;background:#dce5e2;color:#1e3032;font-weight:800}.btn:hover{filter:brightness(.97)}.btn.primary{background:var(--teal);color:white}.btn.gold{background:var(--gold);color:#1d292d}.btn.ghost{background:transparent;border:1px solid #b9b6aa}.btn.danger{background:#f1dadd;color:#87343e}.btn.small{padding:7px 10px;font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.notice{padding:11px 13px;background:#e7f0eb;border-left:4px solid var(--teal);border-radius:8px;color:#284a44;margin:12px 0}.notice.error{background:#f8e9e9;border-color:var(--red);color:#78343b}.notice.hidden,.hidden{display:none!important}.login-card{max-width:560px;margin:8vh auto}.statbar{display:flex;gap:10px;flex-wrap:wrap}.stat{background:#fffaf0;border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-width:130px}.stat b{display:block;font:700 22px Georgia;color:var(--teal)}.stat span{font-size:12px;color:var(--muted)}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.source-box{background:#e8e3d6;border:1px solid #cfc5b2;border-radius:13px;padding:14px}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:white;margin-top:12px}.words{width:100%;border-collapse:collapse;min-width:650px}.words th,.words td{text-align:left;padding:10px;border-bottom:1px solid #ebe5d8;vertical-align:top}.words th{background:#ece7db;position:sticky;top:0;font-size:12px;text-transform:uppercase;letter-spacing:.06em}.words tr:last-child td{border-bottom:0}.words td:first-child{width:42px}.words input[type=checkbox]{width:19px;height:19px;accent-color:var(--teal)}.word{font-weight:750}.attack{color:#55646b}.count{font-weight:900;color:var(--teal)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px}.test-card{border:1px solid var(--line);border-radius:14px;padding:15px;background:#fffefa;display:flex;flex-direction:column;gap:10px}.test-card h3{margin:0}.test-card .meta{font-size:13px;color:var(--muted)}.test-card .actions{margin-top:auto}.question-list{display:grid;gap:12px}.question-card{background:white;border:1px solid var(--line);border-radius:13px;padding:15px}.question-card .qnum{font-size:12px;color:var(--teal);font-weight:900;letter-spacing:.1em}.question-card .attack-text{font:700 18px Georgia;margin:5px 0 10px}.question-card input{max-width:650px}.result-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px;border-radius:13px;background:linear-gradient(100deg,#26383d,#18262c);color:#fff}.score-big{font:900 clamp(42px,8vw,82px)/1 Georgia;color:var(--gold);text-align:center;margin:14px}.monster-wrap{text-align:center;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#694147,#202b32 66%);border-radius:16px;padding:26px;color:white;min-height:300px}.monster-gif{display:block;max-height:240px;max-width:min(100%,520px);margin:0 auto 15px;object-fit:contain;filter:drop-shadow(0 10px 16px #0008);animation:float 3s ease-in-out infinite}.monster-fallback{font-size:96px;line-height:1.3;animation:float 3s ease-in-out infinite}.hit{animation:hit .55s ease-in-out 2}.hp-wrap{max-width:560px;margin:15px auto 0;background:#111b20;border:2px solid #e8c66f;border-radius:99px;height:22px;padding:3px}.hp{height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#c74452,#e8a84a);transition:width 1.2s ease}.score-caption{font-weight:800;color:#fff}.review-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.answer-box{padding:10px;border-radius:9px;background:#f2eee5;white-space:pre-wrap;overflow-wrap:anywhere}.review-card{border:1px solid var(--line);border-radius:13px;padding:14px;background:#fffdfa}.review-card .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.review-card input{max-width:140px}.footer-note{text-align:center;color:#c5d0cf;font-size:12px;padding:12px}.spinner{width:18px;height:18px;border:3px solid #ffffff66;border-top-color:white;border-radius:50%;display:inline-block;animation:spin .7s linear infinite;vertical-align:-4px;margin-right:6px}.linkbox{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;overflow-wrap:anywhere;background:#edf1ed;border:1px dashed #83918d;padding:10px;border-radius:9px}.summary{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.empty{padding:28px;text-align:center;color:#75828a}.subline{font-size:13px;color:#67757a}@keyframes spin{to{transform:rotate(360deg)}}@keyframes float{50%{transform:translateY(-8px)}}@keyframes hit{25%{transform:translateX(-8px) rotate(-2deg);filter:brightness(1.7)}75%{transform:translateX(8px) rotate(2deg);filter:brightness(.7)}}@media(max-width:680px){.shell{padding:12px}.panel{padding:16px;border-radius:14px}.topbar{align-items:flex-start}.top-actions{flex-wrap:wrap;justify-content:flex-end}.review-grid,.review-card .grid{grid-template-columns:1fr}.row>*{min-width:100%}.row .fit{min-width:0}.nav{display:grid;grid-template-columns:1fr 1fr}.nav button{padding:10px 7px}.result-row{align-items:flex-start;flex-direction:column}}
+@media print{body{background:#fff;color:#111}.topbar,.nav,.no-print,.footer-note{display:none!important}.shell{max-width:none;padding:0}.panel{box-shadow:none;border:0;padding:0;margin:0;background:#fff}.print-sheet{display:block!important}.print-sheet h1{font-size:26px}.print-question{padding:12px 0;border-bottom:1px solid #bbb;break-inside:avoid}.print-answer{margin-top:8px;border-bottom:1px solid #333;height:26px}.view{display:none!important}.view.active{display:block!important}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark">⚔️</div><div><div class="brand-name">MONSTER HUNT</div><div class="brand-sub">Test Lab · dolgozatkészítő</div></div></div>
+    <div class="top-actions"><span id="userBadge" class="pill hidden"></span><button id="signOutBtn" class="btn small ghost hidden">Kilépés</button></div>
+  </header>
+  <nav id="teacherNav" class="nav hidden" aria-label="Tanári menü">
+    <button data-view="builderView" class="active">⚒ Dolgozatgyártó</button>
+    <button data-view="archiveView">📚 Dolgozatok</button>
+    <button data-view="reviewView">✎ Javítás és értékelés</button>
+  </nav>
+
+  <section id="loginView" class="view active">
+    <div class="panel paper login-card">
+      <div class="eyebrow">Tanári belépés</div><h1>Dolgozatműhely</h1>
+      <p class="muted">A tanári felület belépést kér. A diákok a nekik küldött dolgozatlinket nyitják meg, tanári fiók nélkül.</p>
+      <form id="authForm">
+        <div class="field"><label for="authEmail">E-mail-cím</label><input id="authEmail" type="email" autocomplete="username" required></div>
+        <div class="field"><label for="authPassword">Jelszó</label><input id="authPassword" type="password" autocomplete="current-password" minlength="8" required></div>
+        <div class="actions"><button class="btn primary" type="submit">Belépés</button><button id="signUpBtn" class="btn" type="button">Tanári fiók létrehozása</button></div>
+      </form>
+      <div id="authNotice" class="notice hidden" role="status"></div>
+    </div>
+  </section>
+
+  <section id="teacherView" class="view">
+    <section id="builderView" class="view active">
+      <div class="panel">
+        <div class="eyebrow">1. lépés · forrás</div><h1>Új dolgozat készítése</h1>
+        <p class="muted">Illeszd be a Duel List Google Sheet linkjét. A lapfület kiválasztod, a rendszer pedig az <b>ATTACK</b> mezőt kérdésnek, a <b>BLOCK</b> mezőt megoldásnak veszi.</p>
+        <div class="source-box">
+          <div class="row"><div class="field"><label for="duelUrl">Duel List link</label><input id="duelUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="url"></div><div class="fit"><button id="loadDuelBtn" class="btn primary">Lista betöltése</button></div></div>
+          <div id="duelNotice" class="notice hidden" role="status"></div>
+          <div id="tabRow" class="row hidden"><div class="field"><label for="duelTab">Lapfül</label><select id="duelTab"></select></div><div class="field"><label for="wordSearch">Keresés</label><input id="wordSearch" type="search" placeholder="Keress attack vagy block alapján"></div></div>
+        </div>
+      </div>
+      <div id="wordPicker" class="panel hidden">
+        <div class="toolbar"><div><div class="eyebrow">2. lépés · kijelölés</div><h2>Válaszd ki a számonkérendő szavakat</h2></div><div class="count"><span id="selectedCount">0</span> kijelölve</div></div>
+        <div class="actions no-print"><button id="selectVisibleBtn" class="btn small">Láthatók kijelölése</button><button id="clearWordsBtn" class="btn small ghost">Kijelölés törlése</button></div>
+        <div class="table-wrap"><table class="words"><thead><tr><th></th><th>#</th><th>BLOCK · elvárt válasz</th><th>ATTACK · kérdés / meghatározás</th></tr></thead><tbody id="wordRows"></tbody></table></div>
+      </div>
+      <div id="testDetails" class="panel hidden">
+        <div class="eyebrow">3. lépés · dolgozat</div><h2>Alapadatok</h2>
+        <div class="row"><div class="field"><label for="testTitle">Dolgozat neve</label><input id="testTitle" maxlength="160" placeholder="Pl. Pre-Intermediate Unit 3"></div><div class="field"><label for="testGroup">Csoport</label><input id="testGroup" maxlength="120" placeholder="Pl. 9.NyAB angol 1"></div></div>
+        <div class="field"><label for="testInstructions">Instrukció a diáknak (nem kötelező)</label><textarea id="testInstructions" maxlength="2000" placeholder="Írd be az ATTACK meghatározáshoz tartozó BLOCK kifejezést."></textarea></div>
+        <div class="row"><div class="field"><label for="monsterGif">Monster Hunt animált GIF (max. 3 MB)</label><input id="monsterGif" type="file" accept="image/gif"><small class="muted">A GIF a pontszámot mutató Monster Hunt eredményképernyőn jelenik meg.</small></div><div class="field"><label>Beállítás</label><div class="notice">Minden szó 1 pontot ér. A tanári javítófelületen 0,5 pontos felülbírálást is adhatsz.</div></div></div>
+        <div class="actions"><button id="createTestBtn" class="btn gold">⚔ Dolgozat létrehozása</button></div>
+        <div id="createNotice" class="notice hidden" role="status"></div>
+      </div>
+    </section>
+
+    <section id="archiveView" class="view">
+      <div class="panel"><div class="eyebrow">Archívum</div><h1>Korábbi dolgozatok</h1><p class="muted">A dolgozat a létrehozáskori szólistát őrzi meg. A Duel List későbbi változtatásai a régi dolgozatot nem írják át.</p><div id="testsGrid" class="cards"></div><div id="archiveNotice" class="notice hidden"></div></div>
+    </section>
+
+    <section id="reviewView" class="view">
+      <div class="panel"><div class="eyebrow">Tanári eredmények</div><h1>Javítás és értékelés</h1><p class="muted">A tanulók csak az összpontszámukat látják. Itt látod a válaszaikat, a helyes megoldást és a részpontokat.</p><div class="field"><label for="reviewTestSelect">Dolgozat</label><select id="reviewTestSelect"><option value="">Válassz dolgozatot</option></select></div><div id="resultsGrid" class="cards"></div><div id="reviewNotice" class="notice hidden"></div></div>
+      <div id="submissionReview" class="panel hidden"><div class="toolbar"><div><div class="eyebrow">Beküldés javítása</div><h2 id="reviewStudentTitle"></h2></div><button id="backResultsBtn" class="btn small ghost">← Vissza az eredményekhez</button></div><p class="muted">Az automatikus pontszám az alap. Kérdésenként felülbírálhatod; fél pont is adható. Üres mező esetén az automatikus pontszám marad.</p><div id="reviewQuestions" class="question-list"></div><div class="actions"><button id="saveReviewBtn" class="btn primary">Javítás mentése</button><span id="reviewTotal" class="pill"></span></div></div>
+    </section>
+  </section>
+
+  <section id="studentView" class="view">
+    <div id="studentTestPanel" class="panel paper hidden"><div class="eyebrow">Monster Hunt · dolgozat</div><h1 id="studentTitle"></h1><p id="studentGroup" class="muted"></p><p id="studentInstructions" class="notice hidden"></p><div class="field"><label for="studentName">Neved</label><input id="studentName" maxlength="120" autocomplete="name" required></div><div id="studentQuestions" class="question-list"></div><div class="actions"><button id="submitAnswersBtn" class="btn primary">Válaszok beküldése</button></div><div id="studentNotice" class="notice hidden" role="status"></div></div>
+    <div id="monsterPanel" class="panel dark hidden"><div class="eyebrow">A csata eredménye</div><h1 id="monsterTitle" style="color:#fff;text-align:center"></h1><div class="monster-wrap"><div id="monsterFallback" class="monster-fallback">👹</div><img id="monsterGifImage" class="monster-gif hidden" alt="Monster Hunt animáció"><div id="monsterScore" class="score-big"></div><div id="monsterCaption" class="score-caption"></div><div class="hp-wrap" aria-label="A szörny életereje"><div id="monsterHp" class="hp"></div></div></div><div class="actions" style="justify-content:center"><button id="editAnswersBtn" class="btn gold">Válaszaim szerkesztése</button><button id="copyEditLinkBtn" class="btn">Szerkesztőlink másolása</button></div><p class="muted" style="text-align:center;margin-top:14px">A közös felület csak az összpontszámot mutatja; a kérdésenkénti helyes megoldások nem jelennek meg.</p><div id="monsterNotice" class="notice hidden"></div></div>
+  </section>
+  <div class="footer-note">Monster Hunt Test Lab · a tesztek és eredmények a tanári fiókhoz tartoznak</div>
+</div>
+<script>
+(() => {
+  'use strict';
+  const SB_URL = 'https://uwfsvthabxmoxmvmdali.supabase.co';
+  const SB_KEY = 'sb_publishable_W6wLDUgLgagLzf3S3Garng_zSGa0xEy';
+  const API_URL = `${SB_URL}/functions/v1/monster-hunt-api`;
+  const SHEETS_URL = `${SB_URL}/functions/v1/duel-sheets`;
+  const client = window.supabase.createClient(SB_URL, SB_KEY);
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const testId = params.get('test');
+  const submissionId = params.get('submission');
+  const editToken = params.get('token');
+  const studentMode = params.get('mode') || '';
+  let duelSheets = [];
+  let duelWords = [];
+  let selected = new Set();
+  let activePublicTest = null;
+  let activeSubmission = null;
+  let activeReview = null;
+  let selectedTestId = '';
+
+  function note(id, text, error = false) { const el=$(id); el.textContent=text; el.classList.remove('hidden','error'); if(error)el.classList.add('error'); }
+  function clearNote(id) { const el=$(id); el.textContent=''; el.classList.add('hidden'); el.classList.remove('error'); }
+  function setBusy(button, busy, label='') { button.disabled=busy; button.dataset.original ||= button.textContent; button.innerHTML=busy?'<span class="spinner"></span>Dolgozom…':(label||button.dataset.original); }
+  function showTeacher() { $('loginView').classList.remove('active'); $('teacherView').classList.add('active'); $('teacherNav').classList.remove('hidden'); $('userBadge').classList.remove('hidden'); $('userBadge').textContent=client.auth.getUser ? 'Tanári felület' : ''; }
+  function showView(id) { document.querySelectorAll('#teacherView > .view').forEach(v=>v.classList.remove('active')); $(id).classList.add('active'); document.querySelectorAll('#teacherNav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id)); }
+  async function api(action, body={}, method='POST', publicCall=false) {
+    const headers={'Content-Type':'application/json','apikey':SB_KEY};
+    if(!publicCall){const {data}=await client.auth.getSession();if(data.session)headers.Authorization=`Bearer ${data.session.access_token}`;}
+    const options=method==='GET'?{method:'GET',headers}:{method:'POST',headers,body:JSON.stringify({action,...body})};
+    const url=method==='GET'?`${API_URL}?${new URLSearchParams({action,...body})}`:API_URL;
+    const response=await fetch(url,options);const json=await response.json();if(!response.ok||!json.ok)throw new Error(json.error||'A kérés nem sikerült.');return json;
+  }
+  function cleanSheetUrl(raw) {
+    let url;try{url=new URL(raw.trim())}catch{throw new Error('Ez nem tűnik érvényes Google Sheet-linknek.')}
+    if(url.hostname!=='docs.google.com'||!url.pathname.includes('/spreadsheets/d/'))throw new Error('Google Sheets-linket illessz be.');
+    const id=url.pathname.split('/')[3];if(!id)throw new Error('Nem találom a táblázat azonosítóját.');
+    return {id,gid:url.searchParams.get('gid')||url.hash.match(/gid=(\d+)/)?.[1]||''};
+  }
+  async function sheetRequest(id,gid='') {
+    const q=new URLSearchParams({spreadsheet_id:id});if(gid)q.set('gid',gid);
+    const response=await fetch(`${SHEETS_URL}?${q}`,{headers:{apikey:SB_KEY}});const data=await response.json();if(!response.ok||data.error)throw new Error(data.error||'A Duel List nem olvasható.');return data;
+  }
+  function parseCsv(text) {
+    const rows=[];let row=[],cell='',quoted=false;
+    for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'&&text[i+1]==='"'){cell+='"';i++}else if(c==='"')quoted=false;else cell+=c}else if(c==='"')quoted=true;else if(c===','){row.push(cell);cell=''}else if(c==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell=''}else cell+=c}
+    if(cell.length||row.length){row.push(cell.replace(/\r$/,''));rows.push(row)}return rows;
+  }
+  function rowsToWords(csv) {
+    const rows=parseCsv(csv);if(!rows.length)throw new Error('Ezen a lapfülön nincs adat.');
+    const headers=rows[0].map(v=>v.trim().toLocaleUpperCase('en'));
+    const blockIndex=headers.indexOf('BLOCK'),attackIndex=headers.indexOf('ATTACK');
+    if(blockIndex<0||attackIndex<0)throw new Error('A kiválasztott lapfülön nem találom a BLOCK és ATTACK oszlopfejléceket.');
+    const words=[];
+    for(let i=1;i<rows.length;i++){const block=(rows[i][blockIndex]||'').trim(),attack=(rows[i][attackIndex]||'').trim();if(block&&attack)words.push({id:`${i}`,block,attack})}
+    if(!words.length)throw new Error('Ezen a lapfülön nem találtam kitöltött BLOCK–ATTACK párokat.');return words;
+  }
+  function renderWords() {
+    const body=$('wordRows');body.replaceChildren();const term=$('wordSearch').value.trim().toLocaleLowerCase();
+    duelWords.forEach((word,index)=>{if(term&&!`${word.block} ${word.attack}`.toLocaleLowerCase().includes(term))return;const tr=document.createElement('tr');const checkCell=document.createElement('td');const check=document.createElement('input');check.type='checkbox';check.checked=selected.has(word.id);check.setAttribute('aria-label',`Kijelölés: ${word.attack}`);check.addEventListener('change',()=>{check.checked?selected.add(word.id):selected.delete(word.id);updateSelected()});checkCell.append(check);const n=document.createElement('td');n.textContent=String(index+1);const block=document.createElement('td');block.className='word';block.textContent=word.block;const attack=document.createElement('td');attack.className='attack';attack.textContent=word.attack;tr.append(checkCell,n,block,attack);body.append(tr)});updateSelected();
+  }
+  function updateSelected() {$('selectedCount').textContent=String(selected.size);$('testDetails').classList.toggle('hidden',selected.size===0)}
+  async function loadDuel() {
+    clearNote('duelNotice');const button=$('loadDuelBtn');setBusy(button,true);
+    try{const source=cleanSheetUrl($('duelUrl').value);duelSheets=[];duelWords=[];selected.clear();const result=await sheetRequest(source.id);duelSheets=result.sheets||[];if(!duelSheets.length)throw new Error('Nem találok lapfüleket a táblázatban.');
+      const preferred=source.gid?duelSheets.find(s=>String(s.sheetId)===String(source.gid)):null;const select=$('duelTab');select.replaceChildren();duelSheets.forEach(tab=>{const option=document.createElement('option');option.value=String(tab.sheetId);option.textContent=tab.title;select.append(option)});if(preferred)select.value=String(preferred.sheetId);$('tabRow').classList.remove('hidden');await loadDuelTab();
+    }catch(error){note('duelNotice',error.message,true)}finally{setBusy(button,false,'Lista betöltése')}
+  }
+  async function loadDuelTab() {
+    const tab=duelSheets.find(s=>String(s.sheetId)===$('duelTab').value);if(!tab)return;clearNote('duelNotice');
+    try{const source=cleanSheetUrl($('duelUrl').value);const data=await sheetRequest(source.id,String(tab.sheetId));duelWords=rowsToWords(data.csv);selected.clear();$('wordPicker').classList.remove('hidden');renderWords();if(!$('testTitle').value)$('testTitle').value=tab.title;note('duelNotice',`${duelWords.length} attack–block pár beolvasva a „${tab.title}” lapfülről.`)}catch(error){$('wordPicker').classList.add('hidden');note('duelNotice',error.message,true)}
+  }
+  function fileToDataUrl(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('A GIF-fájl nem olvasható.'));reader.readAsDataURL(file)})}
+  async function createTest() {
+    clearNote('createNotice');const btn=$('createTestBtn');setBusy(btn,true);
+    try{const items=duelWords.filter(w=>selected.has(w.id)).map(w=>({attack:w.attack,block:w.block,max_points:1}));if(!items.length)throw new Error('Jelölj ki legalább egy szót.');const sheet=cleanSheetUrl($('duelUrl').value);const tab=duelSheets.find(s=>String(s.sheetId)===$('duelTab').value);const result=await api('create_test',{title:$('testTitle').value.trim(),group_name:$('testGroup').value.trim(),instructions:$('testInstructions').value.trim(),source_sheet_url:$('duelUrl').value.trim(),source_sheet_title:tab?.title||'',source_gid:Number($('duelTab').value),items});
+      const file=$('monsterGif').files[0];if(file){if(file.type!=='image/gif')throw new Error('Csak GIF-fájlt válassz.');if(file.size>3*1024*1024)throw new Error('A GIF legfeljebb 3 MB lehet.');await api('upload_gif',{test_id:result.test.id,data_url:await fileToDataUrl(file)})}
+      const link=`${location.origin}${location.pathname}?test=${encodeURIComponent(result.test.id)}`;note('createNotice',`Kész a dolgozat ${items.length} kérdéssel. Diáklink: ${link}`);$('createNotice').append(document.createElement('br'));const copy=document.createElement('button');copy.className='btn small';copy.textContent='Link másolása';copy.addEventListener('click',()=>navigator.clipboard.writeText(link).then(()=>note('createNotice','Diáklink másolva.')));$('createNotice').append(copy);await loadTests();
+    }catch(error){note('createNotice',error.message,true)}finally{setBusy(btn,false,'⚔ Dolgozat létrehozása')}
+  }
+  async function loadTests() {
+    const grid=$('testsGrid');grid.replaceChildren();clearNote('archiveNotice');
+    const select=$('reviewTestSelect');select.replaceChildren(new Option('Válassz dolgozatot',''));
+    try{const result=await api('list_tests');if(!result.tests.length){grid.innerHTML='<div class="empty">Még nincs dolgozat. Kezdj egy Duel List lapfül betöltésével.</div>';return}result.tests.forEach(test=>{grid.append(makeTestCard(test));select.add(new Option(`${test.title}${test.group_name?` · ${test.group_name}`:''}`,test.id))})}catch(error){note('archiveNotice',error.message,true)}
+  }
+  function makeTestCard(test) {
+    const card=document.createElement('article');card.className='test-card';const h=document.createElement('h3');h.textContent=test.title;const meta=document.createElement('div');meta.className='meta';meta.textContent=`${test.group_name||'Csoport nincs megadva'} · ${test.source_sheet_title} · ${test.status==='closed'?'Lezárva':'Aktív'}`;const link=`${location.origin}${location.pathname}?test=${encodeURIComponent(test.id)}`;const line=document.createElement('div');line.className='linkbox';line.textContent=link;const actions=document.createElement('div');actions.className='actions';const copy=document.createElement('button');copy.className='btn small';copy.textContent='Link másolása';copy.onclick=()=>navigator.clipboard.writeText(link).then(()=>copy.textContent='Másolva');const results=document.createElement('button');results.className='btn small primary';results.textContent='Eredmények';results.onclick=()=>{$('reviewTestSelect').value=test.id;showView('reviewView');loadResults(test.id)};const pdf=document.createElement('button');pdf.className='btn small ghost';pdf.textContent='PDF';pdf.onclick=()=>printTest(test.id);actions.append(copy,results,pdf);if(test.status!=='closed'){const close=document.createElement('button');close.className='btn small danger';close.textContent='Lezárás';close.onclick=async()=>{if(!confirm('Lezárod ezt a dolgozatot? A diákok utána már nem küldhetnek be és nem szerkeszthetnek választ.'))return;try{await api('close_test',{test_id:test.id});await loadTests()}catch(e){note('archiveNotice',e.message,true)}};actions.append(close)}card.append(h,meta,line,actions);return card;
+  }
+  async function printTest(id) {
+    try{const result=await api('get_test',{test_id:id},'GET',true);const test=result.test;document.querySelectorAll('.print-sheet').forEach(x=>x.remove());const sheet=document.createElement('section');sheet.className='view active print-sheet';const title=document.createElement('h1');title.textContent=test.title;sheet.append(title);if(test.group_name){const group=document.createElement('p');group.textContent=test.group_name;sheet.append(group)}const name=document.createElement('p');name.textContent='Name: ____________________________________';sheet.append(name);test.questions.forEach((q,i)=>{const row=document.createElement('div');row.className='print-question';const prompt=document.createElement('b');prompt.textContent=`${i+1}. ${q.attack}`;const answer=document.createElement('div');answer.className='print-answer';row.append(prompt,answer);sheet.append(row)});document.body.append(sheet);window.print();setTimeout(()=>sheet.remove(),1000)}catch(e){note('archiveNotice',e.message,true)}
+  }
+  async function loadResults(id) {
+    selectedTestId=id;clearNote('reviewNotice');$('submissionReview').classList.add('hidden');$('resultsGrid').replaceChildren();
+    if(!id)return;
+    try{const result=await api('get_results',{test_id:id},'GET');window.__resultData=result;const grid=$('resultsGrid');if(!result.submissions.length){grid.innerHTML='<div class="empty">Ehhez a dolgozathoz még nem érkezett beküldés.</div>';return}result.submissions.forEach(row=>{const card=document.createElement('article');card.className='test-card';const h=document.createElement('h3');h.textContent=row.student_name;const meta=document.createElement('div');meta.className='meta';meta.textContent=`${new Date(row.submitted_at).toLocaleString('hu-HU')} · ${Number(row.final_total)} / ${Number(row.max_total)} pont`;const button=document.createElement('button');button.className='btn primary small';button.textContent='Válaszok megnyitása';button.onclick=()=>openReview(row,result);card.append(h,meta,button);grid.append(card)})}catch(e){note('reviewNotice',e.message,true)}
+  }
+  function openReview(row,data) {
+    activeReview={row,data};$('submissionReview').classList.remove('hidden');$('reviewStudentTitle').textContent=`${row.student_name} · ${Number(row.final_total)} / ${Number(row.max_total)} pont`;$('reviewQuestions').replaceChildren();
+    data.items.forEach((item,index)=>{const card=document.createElement('article');card.className='review-card';const title=document.createElement('div');title.className='qnum';title.textContent=`${index+1}. KÉRDÉS`;const attack=document.createElement('h3');attack.textContent=item.attack;const grid=document.createElement('div');grid.className='grid';const student=document.createElement('div');student.innerHTML='<b>Diák válasza</b>';const sv=document.createElement('div');sv.className='answer-box';sv.textContent=row.answers[index]||'—';student.append(sv);const expected=document.createElement('div');expected.innerHTML='<b>Tanári megoldás</b>';const ev=document.createElement('div');ev.className='answer-box';ev.textContent=item.block;expected.append(ev);grid.append(student,expected);const scores=document.createElement('div');scores.className='row';scores.style.marginTop='10px';const auto=document.createElement('div');auto.className='subline';auto.textContent=`Automatikusan: ${Number(row.automatic_scores[index]||0)} / ${Number(item.max_points||1)} pont`;const field=document.createElement('div');field.className='field';const label=document.createElement('label');label.textContent='Felülbírált pont (0,5-ös lépésekben)';const input=document.createElement('input');input.type='number';input.min='0';input.max=String(item.max_points||1);input.step='0.5';input.dataset.index=String(index);const manual=row.manual_scores||{};input.value=Object.prototype.hasOwnProperty.call(manual,String(index))?String(manual[String(index)]):'';input.placeholder='Automatikus pont marad';field.append(label,input);scores.append(auto,field);card.append(title,attack,grid,scores);$('reviewQuestions').append(card)});updateReviewTotal();$('reviewQuestions').querySelectorAll('input').forEach(i=>i.addEventListener('input',updateReviewTotal));
+  }
+  function updateReviewTotal(){if(!activeReview)return;const {row,data}=activeReview;let total=0;data.items.forEach((item,index)=>{const field=$(`reviewQuestions`).querySelector(`input[data-index="${index}"]`);const manual=field?.value;total+=manual===''||manual==null?Number(row.automatic_scores[index]||0):Number(manual)});$('reviewTotal').textContent=`Várható összpont: ${total} / ${Number(row.max_total)}`}
+  async function saveReview(){if(!activeReview)return;const inputs=[...$('reviewQuestions').querySelectorAll('input')];const scores=inputs.map(i=>i.value===''?null:Number(i.value));try{const result=await api('review_submission',{submission_id:activeReview.row.id,scores});note('reviewNotice',`Elmentve. Végső pontszám: ${result.final_total} / ${result.max_total}.`);$('submissionReview').classList.add('hidden');await loadResults(selectedTestId)}catch(e){note('reviewNotice',e.message,true)}}
+  async function initStudent() {
+    $('teacherNav').classList.add('hidden');$('loginView').classList.remove('active');$('teacherView').classList.remove('active');$('studentView').classList.add('active');
+    try{const result=await api('get_test',{test_id:testId},'GET',true);activePublicTest=result.test;$('studentTestPanel').classList.remove('hidden');$('studentTitle').textContent=result.test.title;$('studentGroup').textContent=result.test.group_name||'';if(result.test.instructions){$('studentInstructions').textContent=result.test.instructions;$('studentInstructions').classList.remove('hidden')}
+      const container=$('studentQuestions');container.replaceChildren();result.test.questions.forEach((q,i)=>{const card=document.createElement('div');card.className='question-card';const num=document.createElement('div');num.className='qnum';num.textContent=`${i+1}. KÉRDÉS`;const prompt=document.createElement('div');prompt.className='attack-text';prompt.textContent=q.attack;const input=document.createElement('input');input.type='text';input.required=true;input.maxLength=500;input.dataset.position=String(i);input.setAttribute('aria-label',`Válasz a ${i+1}. kérdésre`);card.append(num,prompt,input);container.append(card)});
+      if(submissionId&&editToken){const prior=await api('get_submission',{submission_id:submissionId,token:editToken},'GET',true);activeSubmission=prior.submission;$('studentName').value=prior.submission.student_name;$('studentQuestions').querySelectorAll('input').forEach((input,i)=>input.value=prior.submission.answers[i]||'');$('submitAnswersBtn').textContent='Módosított válaszok beküldése'}
+    }catch(error){note('studentNotice',error.message,true);$('studentTestPanel').classList.remove('hidden')}
+  }
+  async function submitStudent() {
+    clearNote('studentNotice');const btn=$('submitAnswersBtn');setBusy(btn,true);try{const answers=[...$('studentQuestions').querySelectorAll('input')].map(i=>i.value);if(answers.some(a=>!a.trim()))throw new Error('Minden kérdésre válaszolj.');let result;if(activeSubmission){result=await api('edit_submission',{submission_id:activeSubmission.id,token:editToken,answers})}else{result=await api('submit',{test_id:testId,student_name:$('studentName').value.trim(),answers},'POST',true)}
+      const submission=activeSubmission?.id||result.submission_id;const token=activeSubmission?editToken:result.edit_token;const resultUrl=`${location.origin}${location.pathname}?test=${encodeURIComponent(testId)}&submission=${encodeURIComponent(submission)}&token=${encodeURIComponent(token)}`;location.href=resultUrl;
+    }catch(e){note('studentNotice',e.message,true)}finally{setBusy(btn,false,activeSubmission?'Módosított válaszok beküldése':'Válaszok beküldése')}
+  }
+  async function showMonster() {
+    $('teacherNav').classList.add('hidden');$('loginView').classList.remove('active');$('teacherView').classList.remove('active');$('studentView').classList.add('active');$('studentTestPanel').classList.add('hidden');$('monsterPanel').classList.remove('hidden');
+    try{const [testData,submissionData]=await Promise.all([api('get_test',{test_id:testId},'GET',true),api('get_submission',{submission_id:submissionId,token:editToken},'GET',true)]);activePublicTest=testData.test;activeSubmission=submissionData.submission;$('monsterTitle').textContent=testData.test.title;$('monsterScore').textContent=`${submissionData.submission.score} / ${submissionData.submission.max_score}`;$('monsterCaption').textContent=`${submissionData.submission.student_name}, a csapásod ${submissionData.submission.score} pontot ért!`;
+      const ratio=Number(submissionData.submission.max_score)?Number(submissionData.submission.score)/Number(submissionData.submission.max_score):0;const hp=Math.max(0,100-(ratio*100));$('monsterHp').style.width='100%';setTimeout(()=>$('monsterHp').style.width=`${hp}%`,180);if(testData.test.monster_gif_url){$('monsterGifImage').src=testData.test.monster_gif_url;$('monsterGifImage').classList.remove('hidden');$('monsterFallback').classList.add('hidden');$('monsterGifImage').classList.add('hit')}else{$('monsterFallback').classList.add('hit')}
+    }catch(e){note('monsterNotice',e.message,true)}
+  }
+  async function setup() {
+    if(testId){if(submissionId&&editToken&&studentMode!=='edit')await showMonster();else await initStudent();return}
+    const {data}=await client.auth.getSession();if(data.session){try{const who=await client.auth.getUser();$('userBadge').textContent=who.data.user?.email||'Tanári fiók';showTeacher();await loadTests()}catch{ $('loginView').classList.add('active')}}
+  }
+  $('authForm').addEventListener('submit',async e=>{e.preventDefault();clearNote('authNotice');try{const{error}=await client.auth.signInWithPassword({email:$('authEmail').value.trim(),password:$('authPassword').value});if(error)throw error;const who=await client.auth.getUser();$('userBadge').textContent=who.data.user?.email||'Tanári fiók';showTeacher();await loadTests()}catch(error){note('authNotice',error.message||'Sikertelen belépés.',true)}});
+  $('signUpBtn').addEventListener('click',async()=>{clearNote('authNotice');try{const{data,error}=await client.auth.signUp({email:$('authEmail').value.trim(),password:$('authPassword').value});if(error)throw error;note('authNotice',data.session?'A tanári fiók elkészült.':'Ellenőrizd az e-mail-fiókodat, és erősítsd meg a regisztrációt.')}catch(error){note('authNotice',error.message||'A fiók nem jött létre.',true)}});
+  $('signOutBtn').addEventListener('click',async()=>{await client.auth.signOut();location.reload()});
+  $('teacherNav').addEventListener('click',e=>{const btn=e.target.closest('button[data-view]');if(!btn)return;showView(btn.dataset.view);if(btn.dataset.view==='archiveView')loadTests()});
+  $('loadDuelBtn').addEventListener('click',loadDuel);$('duelTab').addEventListener('change',loadDuelTab);$('wordSearch').addEventListener('input',renderWords);$('selectVisibleBtn').addEventListener('click',()=>{const term=$('wordSearch').value.trim().toLocaleLowerCase();duelWords.forEach(w=>{if(!term||`${w.block} ${w.attack}`.toLocaleLowerCase().includes(term))selected.add(w.id)});renderWords()});$('clearWordsBtn').addEventListener('click',()=>{selected.clear();renderWords()});$('createTestBtn').addEventListener('click',createTest);
+  $('reviewTestSelect').addEventListener('change',()=>loadResults($('reviewTestSelect').value));$('backResultsBtn').addEventListener('click',()=>$('submissionReview').classList.add('hidden'));$('saveReviewBtn').addEventListener('click',saveReview);$('submitAnswersBtn').addEventListener('click',submitStudent);
+      $('editAnswersBtn').addEventListener('click',()=>{const link=new URL(location.href);link.searchParams.set('mode','edit');location.href=link.toString()});
+  $('copyEditLinkBtn').addEventListener('click',()=>navigator.clipboard.writeText(location.href).then(()=>note('monsterNotice','Szerkesztőlink másolva.')));
+  client.auth.onAuthStateChange((_event,session)=>{if(session&&!testId){$('userBadge').textContent=session.user.email||'Tanári fiók';$('userBadge').classList.remove('hidden');$('signOutBtn').classList.remove('hidden')}});
+  setup();
+})();
+</script>
+</body>
+</html>
