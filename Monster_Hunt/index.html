@@ -64,6 +64,7 @@
 
     <section id="reviewView" class="view">
       <div class="panel"><div class="eyebrow">Tanári eredmények</div><h1>Javítás és értékelés</h1><p class="muted">A tanulók csak az összpontszámukat látják. Itt látod a válaszaikat, a helyes megoldást és a részpontokat.</p><div class="field"><label for="reviewTestSelect">Dolgozat</label><select id="reviewTestSelect"><option value="">Válassz dolgozatot</option></select></div><div id="resultsGrid" class="cards"></div><div id="reviewNotice" class="notice hidden"></div></div>
+      <div id="answerKeyPanel" class="panel hidden"><div class="toolbar"><div><div class="eyebrow">Tanári megoldókulcs</div><h2 id="answerKeyTitle">Megoldókulcs</h2></div><button id="printAnswerKeyBtn" class="btn small ghost">Megoldókulcs PDF</button></div><div id="answerKeyList" class="question-list"></div></div>
       <div id="submissionReview" class="panel hidden"><div class="toolbar"><div><div class="eyebrow">Beküldés javítása</div><h2 id="reviewStudentTitle"></h2></div><button id="backResultsBtn" class="btn small ghost">← Vissza az eredményekhez</button></div><p class="muted">Az automatikus pontszám az alap. Kérdésenként felülbírálhatod; fél pont is adható. Üres mező esetén az automatikus pontszám marad.</p><div id="reviewQuestions" class="question-list"></div><div class="actions"><button id="saveReviewBtn" class="btn primary">Javítás mentése</button><span id="reviewTotal" class="pill"></span></div></div>
     </section>
   </section>
@@ -195,9 +196,22 @@
     try{const result=await api('get_test',{test_id:id},'GET',true);const test=result.test;document.querySelectorAll('.print-sheet').forEach(x=>x.remove());const sheet=document.createElement('section');sheet.className='view active print-sheet';const title=document.createElement('h1');title.textContent=test.title;sheet.append(title);if(test.group_name){const group=document.createElement('p');group.textContent=test.group_name;sheet.append(group)}const name=document.createElement('p');name.textContent='Name: ____________________________________';sheet.append(name);test.questions.forEach((q,i)=>{const row=document.createElement('div');row.className='print-question';const prompt=document.createElement('b');prompt.textContent=`${i+1}. ${q.attack}`;const answer=document.createElement('div');answer.className='print-answer';row.append(prompt,answer);sheet.append(row)});document.body.append(sheet);window.print();setTimeout(()=>sheet.remove(),1000)}catch(e){note('archiveNotice',e.message,true)}
   }
   async function loadResults(id) {
-    selectedTestId=id;clearNote('reviewNotice');$('submissionReview').classList.add('hidden');$('resultsGrid').replaceChildren();
+    selectedTestId=id;clearNote('reviewNotice');$('submissionReview').classList.add('hidden');$('answerKeyPanel').classList.add('hidden');$('resultsGrid').replaceChildren();$('answerKeyList').replaceChildren();
     if(!id)return;
-    try{const result=await api('get_results',{test_id:id},'GET');window.__resultData=result;const grid=$('resultsGrid');if(!result.submissions.length){grid.innerHTML='<div class="empty">Ehhez a dolgozathoz még nem érkezett beküldés.</div>';return}result.submissions.forEach(row=>{const card=document.createElement('article');card.className='test-card';const h=document.createElement('h3');h.textContent=row.student_name;const meta=document.createElement('div');meta.className='meta';meta.textContent=`${new Date(row.submitted_at).toLocaleString('hu-HU')} · ${Number(row.final_total)} / ${Number(row.max_total)} pont`;const button=document.createElement('button');button.className='btn primary small';button.textContent='Válaszok megnyitása';button.onclick=()=>openReview(row,result);card.append(h,meta,button);grid.append(card)})}catch(e){note('reviewNotice',e.message,true)}
+    try{
+      const result=await api('get_results',{test_id:id},'GET');window.__resultData=result;
+      $('answerKeyTitle').textContent=`Megoldókulcs · ${result.test.title}`;$('answerKeyPanel').classList.remove('hidden');
+      result.items.forEach((item,index)=>{const card=document.createElement('article');card.className='question-card';const num=document.createElement('div');num.className='qnum';num.textContent=`${index+1}. KÉRDÉS · ${Number(item.max_points||1)} pont`;const prompt=document.createElement('div');prompt.className='attack-text';prompt.textContent=item.attack;const answer=document.createElement('div');answer.className='answer-box';answer.textContent=`BLOCK · ${item.block}`;card.append(num,prompt,answer);$('answerKeyList').append(card)});
+      const grid=$('resultsGrid');if(!result.submissions.length){grid.innerHTML='<div class="empty">Ehhez a dolgozathoz még nem érkezett beküldés. A megoldókulcs fent látható.</div>';return}
+      result.submissions.forEach(row=>{const card=document.createElement('article');card.className='test-card';const h=document.createElement('h3');h.textContent=row.student_name;const meta=document.createElement('div');meta.className='meta';meta.textContent=`${new Date(row.submitted_at).toLocaleString('hu-HU')} · ${Number(row.final_total)} / ${Number(row.max_total)} pont`;const button=document.createElement('button');button.className='btn primary small';button.textContent='Válaszok javítása';button.onclick=()=>openReview(row,result);card.append(h,meta,button);grid.append(card)})
+    }catch(e){note('reviewNotice',e.message,true)}
+  }
+  function printAnswerKey(){
+    const data=window.__resultData;if(!data)return;
+    document.querySelectorAll('.print-sheet').forEach(x=>x.remove());const sheet=document.createElement('section');sheet.className='view active print-sheet';
+    const title=document.createElement('h1');title.textContent=`Megoldókulcs · ${data.test.title}`;sheet.append(title);
+    data.items.forEach((item,index)=>{const row=document.createElement('div');row.className='print-question';const prompt=document.createElement('b');prompt.textContent=`${index+1}. ${item.attack}`;const answer=document.createElement('div');answer.className='print-answer';answer.textContent=`BLOCK: ${item.block} · ${Number(item.max_points||1)} pont`;row.append(prompt,answer);sheet.append(row)});
+    document.body.append(sheet);window.print();setTimeout(()=>sheet.remove(),1000)
   }
   function openReview(row,data) {
     activeReview={row,data};$('submissionReview').classList.remove('hidden');$('reviewStudentTitle').textContent=`${row.student_name} · ${Number(row.final_total)} / ${Number(row.max_total)} pont`;$('reviewQuestions').replaceChildren();
@@ -254,7 +268,7 @@
   }
   $('teacherNav').addEventListener('click',e=>{const btn=e.target.closest('button[data-view]');if(!btn)return;showView(btn.dataset.view);if(btn.dataset.view==='archiveView')loadTests()});
   $('loadDuelBtn').addEventListener('click',loadDuel);$('duelTab').addEventListener('change',loadDuelTab);$('wordSearch').addEventListener('input',renderWords);$('selectVisibleBtn').addEventListener('click',()=>{const term=$('wordSearch').value.trim().toLocaleLowerCase();duelWords.forEach(w=>{if(!term||`${w.block} ${w.attack}`.toLocaleLowerCase().includes(term))selected.add(w.id)});renderWords()});$('clearWordsBtn').addEventListener('click',()=>{selected.clear();renderWords()});$('createTestBtn').addEventListener('click',createTest);
-  $('reviewTestSelect').addEventListener('change',()=>loadResults($('reviewTestSelect').value));$('backResultsBtn').addEventListener('click',()=>$('submissionReview').classList.add('hidden'));$('saveReviewBtn').addEventListener('click',saveReview);$('submitAnswersBtn').addEventListener('click',submitStudent);
+  $('reviewTestSelect').addEventListener('change',()=>loadResults($('reviewTestSelect').value));$('printAnswerKeyBtn').addEventListener('click',printAnswerKey);$('backResultsBtn').addEventListener('click',()=>$('submissionReview').classList.add('hidden'));$('saveReviewBtn').addEventListener('click',saveReview);$('submitAnswersBtn').addEventListener('click',submitStudent);
       $('editAnswersBtn').addEventListener('click',()=>{const link=new URL(location.href);link.searchParams.set('mode','edit');location.href=link.toString()});
   $('copyEditLinkBtn').addEventListener('click',()=>navigator.clipboard.writeText(location.href).then(()=>note('monsterNotice','Szerkesztőlink másolva.')));
   setup();
