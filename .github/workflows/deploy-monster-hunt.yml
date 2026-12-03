@@ -32,6 +32,7 @@ jobs:
         run: |
           mkdir -p _site/Monster_Hunt
           cp -R Monster_Hunt/. _site/Monster_Hunt/
+          echo "Prepared current Monster Hunt site files."
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
