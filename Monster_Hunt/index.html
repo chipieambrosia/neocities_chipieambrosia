@@ -155,7 +155,7 @@
     clearNote('duelNotice');const button=$('loadDuelBtn');setBusy(button,true);
     try{const group=$('groupSelect').value;if(!group)throw new Error('Előbb válassz csoportot.');const rawUrl=$('duelUrl').value.trim();const source=cleanSheetUrl(rawUrl);const saved=JSON.parse(localStorage.getItem(groupSourcesKey)||'{}');saved[group]=rawUrl;localStorage.setItem(groupSourcesKey,JSON.stringify(saved));$('testGroupDisplay').value=group;duelSheets=[];duelWords=[];selected.clear();const result=await sheetRequest(source.id);duelSheets=result.sheets||[];if(!duelSheets.length)throw new Error('Nem találok lapfüleket a táblázatban.');
       const preferred=source.gid?duelSheets.find(s=>String(s.sheetId)===String(source.gid)):null;const select=$('duelTab');select.replaceChildren();duelSheets.forEach(tab=>{const option=document.createElement('option');option.value=String(tab.sheetId);option.textContent=tab.title;select.append(option)});if(preferred)select.value=String(preferred.sheetId);$('tabRow').classList.remove('hidden');await loadDuelTab();
-    }catch(error){note('duelNotice',error.message,true)}finally{setBusy(button,false,'Lista betöltése')}
+    }catch(error){note('duelNotice',error.message,true)}finally{setBusy(button,false,'Link mentése és lista betöltése')}
   }
   async function loadDuelTab() {
     const tab=duelSheets.find(s=>String(s.sheetId)===$('duelTab').value);if(!tab)return;clearNote('duelNotice');
