@@ -183,14 +183,16 @@ Deno.serve(async (req: Request) => {
       const sheetUrl = String(body.source_sheet_url || '').trim();
       const sheetTitle = String(body.source_sheet_title || '').trim();
       const gid = Number(body.source_gid);
+      const monsterGifUrl = String(body.monster_gif_url || '').trim();
       const items = Array.isArray(body.items) ? body.items as Json[] : [];
       if (title.length < 1 || title.length > 160) throw new Error('Give the test a title.');
       if (!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(sheetUrl)) throw new Error('Use a Google Sheets link.');
+      if (monsterGifUrl && !monsterGifUrl.startsWith(`${SB_URL}/storage/v1/object/public/mh-gifs/${user.id}/`)) throw new Error('Choose a GIF uploaded by this teacher account.');
       if (!sheetTitle || !Number.isSafeInteger(gid) || items.length < 1 || items.length > 150) throw new Error('Choose a sheet tab and at least one word.');
       const testRows = await db('mh_tests', '', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
         owner_id: user.id, title, group_name: group, instructions: String(body.instructions || '').slice(0, 2000),
         source_sheet_url: sheetUrl, source_sheet_title: sheetTitle, source_gid: gid,
-        status: 'published', monster_gif_url: null,
+        status: 'published', monster_gif_url: monsterGifUrl || null,
       }) });
       const test = testRows[0];
       const itemRows = items.map((item, index) => {
