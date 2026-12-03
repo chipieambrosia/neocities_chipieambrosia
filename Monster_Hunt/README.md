@@ -11,7 +11,9 @@ A tanári felülethez nem kell Google- vagy Supabase-belépés. A tulajdonos sze
 1. Nyisd meg a személyes tanári könyvjelződet.
 2. Illeszd be a Duel List táblázat linkjét, kattints a lista betöltésére, válaszd ki a lapfület és a szavakat.
 3. Add meg a dolgozat nevét és a csoportot; szükség esetén tölts fel GIF-et, majd hozd létre a dolgozatot.
-4. Másold ki a diáklinket és küldd el a csoportnak. A tanári archívumban később megtekinthetők a beküldések és javíthatók a pontok.
+4. Az Archívumban másold ki a diáklinket, a javítási/eredménylistát vagy a Monster Hunt kivetítő linkjét. A kivetítő új ablakban nyitható meg.
+
+A kivetítő három másodpercenként frissül. A beküldött tanulók nevét, pontszámát, összesített sebzését és a szörny HP-ját mutatja; válaszokat és megoldásokat nem. A HP logikája megegyezik a korábbi Monster Hunt lappal: induló HP = 5 + 13 × beküldő vadászok száma; a beküldött pontok sebzésként levonódnak.
 
 A forrás Google Sheetet állítsd „Bárki a link birtokában — Megtekintő” hozzáférésre, hogy a weboldal engedélyezés és Google-belépés nélkül be tudja olvasni a lapfüleket és a CSV-adatokat. A teszt a létrehozáskor pillanatképet ment a szólistáról, így a későbbi módosítások nem írják át.
 
@@ -19,7 +21,7 @@ Az automatikus javítás kis- és nagybetűtől független; a BLOCK mezőben per
 
 ## Adatvédelem és backend
 
-Az adatbázis mh_* táblákat használ, RLS engedélyezve van, a táblákhoz az anon és authenticated szerepkörök közvetlen hozzáférése vissza van vonva. A böngésző csak a publishable kulcsot és a tanári hozzáférési kulcsot küldi; a service-role kulcs kizárólag az Edge Function szerveroldali környezetében marad.
+Az adatbázis mh_* táblákat használ, RLS engedélyezve van, a táblákhoz az anon és authenticated szerepkörök közvetlen hozzáférése vissza van vonva. A böngésző csak a publishable kulcsot és a tanári hozzáférési kulcsot küldi; a service-role kulcs kizárólag az Edge Function szerveroldali környezetében marad. A közös kivetítő kifejezetten nyilvános név/pont/HP összesítést ad.
 
 - Migrációk: supabase/migrations/
 - Dolgozat API: supabase/functions/monster-hunt-api/index.ts
