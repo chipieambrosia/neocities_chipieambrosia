@@ -114,7 +114,8 @@ Deno.serve(async (req: Request) => {
         const { test, items } = await getTest(url.searchParams.get('test_id') || '', undefined, true);
         const submissions = await db('mh_submissions', `test_id=eq.${encodeURIComponent(String(test.id))}&select=id,student_name,final_total,max_total,submitted_at,updated_at&order=submitted_at.asc`);
         const hunters = submissions.length;
-        const totalHp = Math.floor(hunters * 13 + 5);
+        const baseHp = hunters >= 6 ? 10 : 5;
+        const totalHp = Math.floor(hunters * 13 + baseHp);
         const damage = submissions.reduce((sum: number, row: Json) => sum + Number(row.final_total || 0), 0);
         return reply({ ok: true, board: {
           test_id: test.id, title: test.title, group_name: test.group_name,
