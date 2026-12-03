@@ -3,7 +3,7 @@ const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-teacher-key',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Content-Type': 'application/json; charset=utf-8',
 };
@@ -25,6 +25,13 @@ async function db(table: string, query = '', init: RequestInit = {}) {
   return text ? JSON.parse(text) : null;
 }
 async function teacher(req: Request) {
+  const accessKey = req.headers.get('x-teacher-key') || '';
+  if (accessKey) {
+    const keyHash = await hashToken(accessKey);
+    const access = await db('mh_teacher_access', `key_hash=eq.${encodeURIComponent(keyHash)}&select=owner_id&limit=1`);
+    if (access?.length) return { id: access[0].owner_id, email: 'teacher-access-link' };
+    throw new Error('Ez a tanári hozzáférési link már nem érvényes.');
+  }
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token) throw new Error('Sign in to the teacher account first.');
   const authRes = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` } });
