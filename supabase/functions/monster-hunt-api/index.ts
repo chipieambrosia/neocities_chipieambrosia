@@ -1,0 +1,321 @@
+const SB_URL = Deno.env.get('SUPABASE_URL')!;
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-teacher-key',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Content-Type': 'application/json; charset=utf-8',
+};
+
+type Json = Record<string, unknown>;
+const reply = (data: Json, status = 200) => new Response(JSON.stringify(data), { status, headers: CORS });
+const fail = (message: string, status = 400) => reply({ ok: false, error: message }, status);
+
+function adminHeaders(extra: Record<string, string> = {}) {
+  return { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, ...extra };
+}
+async function db(table: string, query = '', init: RequestInit = {}) {
+  const response = await fetch(`${SB_URL}/rest/v1/${table}${query ? `?${query}` : ''}`, {
+    ...init,
+    headers: adminHeaders({ 'Content-Type': 'application/json', ...(init.headers as Record<string, string> || {}) }),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`Database request failed (${response.status}): ${text.slice(0, 250)}`);
+  return text ? JSON.parse(text) : null;
+}
+async function teacher(req: Request) {
+  const accessKey = req.headers.get('x-teacher-key') || '';
+  if (accessKey) {
+    const keyHash = await hashToken(accessKey);
+    const access = await db('mh_teacher_access', `key_hash=eq.${encodeURIComponent(keyHash)}&select=owner_id&limit=1`);
+    if (access?.length) return { id: access[0].owner_id, email: 'teacher-access-link' };
+    throw new Error('Ez a tanári hozzáférési link már nem érvényes.');
+  }
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!token) throw new Error('Sign in to the teacher account first.');
+  const authRes = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` } });
+  if (!authRes.ok) throw new Error('Teacher session expired. Sign in again.');
+  const user = await authRes.json();
+  const email = String(user.email || '').trim().toLowerCase();
+  if (!email) throw new Error('The teacher account needs a confirmed email address.');
+  const allowed = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}&select=email&limit=1`);
+  if (!allowed?.length) throw new Error('This account is not authorized for the teacher area.');
+  return user;
+}
+function normalize(value: string) {
+  return value.normalize('NFKC').toLocaleLowerCase('en').replace(/[’‘`]/g, "'")
+    .replace(/[^\p{L}\p{N}\s'-]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+function cleanAnswers(value: unknown, length: number) {
+  if (!Array.isArray(value) || value.length !== length) throw new Error('Please answer every question.');
+  return value.map((answer) => {
+    if (typeof answer !== 'string' || answer.length > 500) throw new Error('Each answer must be text with a maximum of 500 characters.');
+    return answer.trim();
+  });
+}
+function calculate(items: Json[], answers: string[]) {
+  const scores = items.map((item, index) => {
+    const expected = [String(item.block || ''), ...(Array.isArray(item.acceptable_answers) ? item.acceptable_answers.map(String) : [])];
+    const accepted = expected.flatMap(value => value.split(/\s\/\s/)).map(normalize).filter(Boolean);
+    return accepted.includes(normalize(answers[index])) ? Number(item.max_points || 1) : 0;
+  });
+  return { scores, total: scores.reduce((sum, score) => sum + score, 0), max: items.reduce((sum, item) => sum + Number(item.max_points || 1), 0) };
+}
+async function hashToken(token: string) {
+  const bytes = new TextEncoder().encode(token);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function randomToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return [...bytes].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function getTest(testId: string, ownerId?: string, allowClosed = false) {
+  const visibilityFilter = ownerId ? `&owner_id=eq.${encodeURIComponent(ownerId)}` : allowClosed ? '' : '&status=eq.published';
+  const filter = `id=eq.${encodeURIComponent(testId)}&select=*&limit=1${visibilityFilter}`;
+  const rows = await db('mh_tests', filter);
+  if (!rows?.length) throw new Error('This test is unavailable or closed.');
+  const test = rows[0];
+  const items = await db('mh_test_items', `test_id=eq.${test.id}&select=id,position,attack,block,acceptable_answers,max_points,task_label,question_type,choices&order=position.asc`);
+  if (!items?.length) throw new Error('This test has no questions.');
+  return { test, items: items as Json[] };
+}
+function publicTest(test: Json, items: Json[]) {
+  return {
+    id: test.id, title: test.title, group_name: test.group_name, group_avatar_url: test.group_avatar_url || '', test_type: test.test_type || 'vocab',
+    instructions: test.instructions, monster_gif_url: test.monster_gif_url,
+    max_total: items.reduce((sum, item) => sum + Number(item.max_points || 1), 0),
+    student_roster: Array.isArray(test.student_roster) ? test.student_roster : [],
+    questions: items.map(item => ({ id: item.id, position: item.position, attack: item.attack, max_points: item.max_points, task_label: item.task_label || 'Szókikérdezés', question_type: item.question_type || 'short', choices: Array.isArray(item.choices) ? item.choices : [] })),
+  };
+}
+async function ensureTeacherOwnsTest(testId: string, ownerId: string) {
+  const rows = await db('mh_tests', `id=eq.${encodeURIComponent(testId)}&owner_id=eq.${encodeURIComponent(ownerId)}&select=id,status&limit=1`);
+  if (!rows?.length) throw new Error('Test not found for this teacher account.');
+  return rows[0];
+}
+async function getSubmission(submissionId: string, token: string) {
+  const rows = await db('mh_submissions', `id=eq.${encodeURIComponent(submissionId)}&select=id,test_id,student_name,caerusia_nickname,answers,automatic_scores,manual_scores,automatic_total,final_total,max_total,edit_token_hash&limit=1`);
+  if (!rows?.length || await hashToken(token) !== rows[0].edit_token_hash) throw new Error('This edit link is invalid.');
+  return rows[0];
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('', { headers: CORS });
+  try {
+    const url = new URL(req.url);
+    if (req.method === 'GET') {
+      const action = url.searchParams.get('action') || '';
+      if (action === 'get_test') {
+        const { test, items } = await getTest(url.searchParams.get('test_id') || '', undefined, true);
+        return reply({ ok: true, test: publicTest(test, items) });
+      }
+      if (action === 'get_leaderboard') {
+        const { test, items } = await getTest(url.searchParams.get('test_id') || '', undefined, true);
+        const submissions = await db('mh_submissions', `test_id=eq.${encodeURIComponent(String(test.id))}&select=id,student_name,final_total,max_total,submitted_at,updated_at&order=student_name.asc`);
+        const hunters = submissions.length;
+        const baseHp = hunters >= 6 ? 10 : 5;
+        const totalHp = Math.floor(hunters * 13 + baseHp);
+        const damage = submissions.reduce((sum: number, row: Json) => sum + Number(row.final_total || 0), 0);
+        return reply({ ok: true, board: {
+          test_id: test.id, title: test.title, group_name: test.group_name, group_avatar_url: test.group_avatar_url || '',
+          monster_gif_url: test.monster_gif_url, status: test.status,
+          hunters, damage, total_hp: totalHp, current_hp: Math.max(0, totalHp - damage),
+          submissions: submissions.map((row: Json) => ({
+            id: row.id, student_name: row.student_name, score: Number(row.final_total || 0),
+            max_score: Number(row.max_total || 0), submitted_at: row.submitted_at,
+          })),
+        } });
+      }
+      if (action === 'get_submission') {
+        const row = await getSubmission(url.searchParams.get('submission_id') || '', url.searchParams.get('token') || '');
+        return reply({ ok: true, submission: { id: row.id, test_id: row.test_id, student_name: row.student_name, caerusia_nickname: row.caerusia_nickname || '', answers: row.answers, score: Number(row.final_total), max_score: Number(row.max_total) } });
+      }
+      const user = await teacher(req);
+      if (action === 'list_tests') {
+        const tests = await db('mh_tests', `owner_id=eq.${user.id}&select=id,title,group_name,group_avatar_url,test_type,source_sheet_title,source_gid,monster_gif_url,status,created_at&order=created_at.desc`);
+        return reply({ ok: true, tests });
+      }
+      if (action === 'get_results') {
+        const testId = url.searchParams.get('test_id') || '';
+        await ensureTeacherOwnsTest(testId, user.id);
+        const { test, items } = await getTest(testId, user.id);
+        const submissions = await db('mh_submissions', `test_id=eq.${encodeURIComponent(testId)}&select=id,student_name,caerusia_nickname,answers,automatic_scores,manual_scores,automatic_total,final_total,max_total,submitted_at,updated_at&order=submitted_at.desc`);
+        return reply({ ok: true, test: { id: test.id, title: test.title, group_name: test.group_name, group_avatar_url: test.group_avatar_url || '', test_type: test.test_type || 'vocab', student_roster: Array.isArray(test.student_roster) ? test.student_roster : [], instructions: test.instructions || '', source_sheet_url: test.source_sheet_url || '', source_sheet_title: test.source_sheet_title || '', source_gid: test.source_gid ?? null, monster_gif_url: test.monster_gif_url || '' }, items, submissions });
+      }
+      throw new Error('Unknown action.');
+    }
+    if (req.method !== 'POST') return fail('Method not allowed.', 405);
+    const body = await req.json() as Json;
+    const action = String(body.action || '');
+    if (action === 'submit') {
+      const testId = String(body.test_id || '');
+      const { test, items } = await getTest(testId);
+      const answers = cleanAnswers(body.answers, items.length);
+      const studentName = String(body.student_name || '').trim();
+      if (!studentName || studentName.length > 120) throw new Error('Enter your name.');
+      const roster = Array.isArray(test.student_roster) ? test.student_roster as Json[] : [];
+      const rosterStudent = roster.find(student => String(student.name || '') === studentName);
+      if (roster.length && !rosterStudent) throw new Error('Válaszd ki a nevedet a csoport névsorából.');
+      const nickname = rosterStudent ? String(rosterStudent.nickname || '').trim().slice(0, 80) : String(body.caerusia_nickname || '').trim().slice(0, 80);
+      const score = calculate(items, answers);
+      const token = randomToken();
+      const tokenHash = await hashToken(token);
+      const rows = await db('mh_submissions', '', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
+        test_id: test.id, student_name: studentName, caerusia_nickname: nickname, answers, automatic_scores: score.scores,
+        manual_scores: {}, automatic_total: score.total, final_total: score.total,
+        max_total: score.max, edit_token_hash: tokenHash,
+      }) });
+      const saved = rows[0];
+      return reply({ ok: true, submission_id: saved.id, edit_token: token, score: score.total, max_score: score.max });
+    }
+    if (action === 'edit_submission') {
+      const token = String(body.token || '');
+      const submission = await getSubmission(String(body.submission_id || ''), token);
+      const { test, items } = await getTest(String(submission.test_id));
+      if (test.status !== 'published') throw new Error('This test has been closed.');
+      const studentName = String(body.student_name || submission.student_name).trim();
+      if (!studentName || studentName.length > 120) throw new Error('Enter your name.');
+      const roster = Array.isArray(test.student_roster) ? test.student_roster as Json[] : [];
+      const rosterStudent = roster.find(student => String(student.name || '') === studentName);
+      if (roster.length && !rosterStudent) throw new Error('Válaszd ki a nevedet a csoport névsorából.');
+      const nickname = rosterStudent ? String(rosterStudent.nickname || '').trim().slice(0, 80) : String(body.caerusia_nickname || submission.caerusia_nickname || '').trim().slice(0, 80);
+      const answers = cleanAnswers(body.answers, items.length);
+      const score = calculate(items, answers);
+      await db('mh_submission_revisions', '', { method: 'POST', body: JSON.stringify({ submission_id: submission.id, actor: 'student', old_answers: submission.answers, old_manual_scores: submission.manual_scores, old_final_total: submission.final_total }) });
+      await db('mh_submissions', `id=eq.${encodeURIComponent(submission.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ student_name: studentName, caerusia_nickname: nickname, answers, automatic_scores: score.scores, manual_scores: {}, automatic_total: score.total, final_total: score.total, updated_at: new Date().toISOString() }) });
+      return reply({ ok: true, score: score.total, max_score: score.max });
+    }
+    const user = await teacher(req);
+    if (action === 'create_test') {
+      const title = String(body.title || '').trim();
+      const group = String(body.group_name || '').trim();
+      const testType = String(body.test_type || 'vocab') === 'custom' ? 'custom' : 'vocab';
+      const sheetUrl = String(body.source_sheet_url || '').trim();
+      const sheetTitle = String(body.source_sheet_title || '').trim();
+      const gid = body.source_gid === null || body.source_gid === undefined || body.source_gid === '' ? null : Number(body.source_gid);
+      const monsterGifUrl = String(body.monster_gif_url || '').trim();
+      const groupAvatarUrl = String(body.group_avatar_url || '').trim();
+      const items = Array.isArray(body.items) ? body.items as Json[] : [];
+      if (title.length < 1 || title.length > 160) throw new Error('Give the test a title.');
+      if (testType === 'vocab' && !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(sheetUrl)) throw new Error('Use a Google Sheets link.');
+      if (monsterGifUrl && !monsterGifUrl.startsWith(`${SB_URL}/storage/v1/object/public/mh-gifs/${user.id}/`)) throw new Error('Choose a GIF uploaded by this teacher account.');
+      if (groupAvatarUrl && !groupAvatarUrl.startsWith(`${SB_URL}/storage/v1/object/public/mh-group-avatars/${user.id}/groups/`)) throw new Error('Choose a group avatar uploaded by this teacher account.');
+      if (items.length < 1 || items.length > 15) throw new Error('A test must contain between 1 and 15 questions.');
+      if (testType === 'vocab' && (!sheetTitle || !Number.isSafeInteger(gid))) throw new Error('Choose a Duel List tab.');
+      if (testType === 'custom' && items.some(item => !String(item.task_label || '').trim() || !String(item.attack || '').trim() || !String(item.block || '').trim() || !['short','multiple_choice'].includes(String(item.question_type || 'short')) || (String(item.question_type)==='multiple_choice' && (!Array.isArray(item.choices) || item.choices.length < 2 || !item.choices.some((choice: unknown) => String(choice).trim().toLocaleLowerCase('hu') === String(item.block).trim().toLocaleLowerCase('hu')))))) throw new Error('Every custom question needs an instruction, question, correct answer, and valid options.');
+      const testRows = await db('mh_tests', '', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
+        owner_id: user.id, title, group_name: group, group_avatar_url: groupAvatarUrl || null, test_type: testType, student_roster: Array.isArray(body.student_roster) ? body.student_roster.slice(0, 100) : [], instructions: String(body.instructions || '').slice(0, 2000),
+        source_sheet_url: sheetUrl, source_sheet_title: sheetTitle, source_gid: gid,
+        status: 'published', monster_gif_url: monsterGifUrl || null,
+      }) });
+      const test = testRows[0];
+      const itemRows = items.map((item, index) => {
+        const block = String(item.block || '').trim();
+        return { test_id: test.id, position: index + 1, attack: String(item.attack || '').trim(), block,
+          acceptable_answers: block.split(/\s\/\s/).map(x => x.trim()).filter(Boolean), max_points: Number(item.max_points || 1),
+          task_label: String(item.task_label || (testType === 'vocab' ? 'Szókikérdezés' : 'Feladat')).trim().slice(0, 500),
+          question_type: String(item.question_type || 'short'), choices: Array.isArray(item.choices) ? item.choices.map(String).map(x => x.trim()).filter(Boolean).slice(0, 20) : [] };
+      });
+      try {
+        await db('mh_test_items', '', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(itemRows) });
+      } catch (error) {
+        await db('mh_tests', `id=eq.${encodeURIComponent(test.id)}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+        throw error;
+      }
+      return reply({ ok: true, test: { id: test.id, title: test.title } });
+    }
+    if (action === 'upload_group_avatar') {
+      const groupName = String(body.group_name || '').trim();
+      if (!groupName || groupName.length > 120) throw new Error('Válassz érvényes csoportot.');
+      const dataUrl = String(body.data_url || '');
+      const match = dataUrl.match(/^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) throw new Error('PNG, JPEG, WebP vagy GIF képet válassz.');
+      const extension = match[1] === 'jpeg' ? 'jpg' : match[1];
+      const mimeType = `image/${match[1]}`;
+      const binary = atob(match[2]);
+      if (binary.length > 5 * 1024 * 1024) throw new Error('A csoportkép legfeljebb 5 MB lehet.');
+      const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+      const path = `${user.id}/groups/${crypto.randomUUID()}.${extension}`;
+      const upload = await fetch(`${SB_URL}/storage/v1/object/mh-group-avatars/${path}`, { method: 'POST', headers: adminHeaders({ 'Content-Type': mimeType, 'x-upsert': 'true' }), body: bytes });
+      if (!upload.ok) throw new Error('A csoportkép feltöltése nem sikerült.');
+      const publicUrl = `${SB_URL}/storage/v1/object/public/mh-group-avatars/${path}`;
+      await db('mh_tests', `owner_id=eq.${encodeURIComponent(user.id)}&group_name=eq.${encodeURIComponent(groupName)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ group_avatar_url: publicUrl, updated_at: new Date().toISOString() }) });
+      return reply({ ok: true, group_name: groupName, group_avatar_url: publicUrl });
+    }
+    if (action === 'upload_gif') {
+      const testId = String(body.test_id || '');
+      await ensureTeacherOwnsTest(testId, user.id);
+      const dataUrl = String(body.data_url || '');
+      const match = dataUrl.match(/^data:image\/gif;base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) throw new Error('Choose an animated GIF file.');
+      const binary = atob(match[1]);
+      if (binary.length > 5 * 1024 * 1024) throw new Error('GIF size limit is 5 MB.');
+      const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+      const path = `${user.id}/${testId}/${crypto.randomUUID()}.gif`;
+      const upload = await fetch(`${SB_URL}/storage/v1/object/mh-gifs/${path}`, { method: 'POST', headers: adminHeaders({ 'Content-Type': 'image/gif', 'x-upsert': 'true' }), body: bytes });
+      if (!upload.ok) throw new Error('GIF upload failed.');
+      const publicUrl = `${SB_URL}/storage/v1/object/public/mh-gifs/${path}`;
+      await db('mh_tests', `id=eq.${encodeURIComponent(testId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ monster_gif_url: publicUrl, updated_at: new Date().toISOString() }) });
+      return reply({ ok: true, gif_url: publicUrl });
+    }
+    if (action === 'assign_test_group') {
+      const testId = String(body.test_id || '');
+      await ensureTeacherOwnsTest(testId, user.id);
+      const groupName = String(body.group_name || '').trim();
+      if (!groupName || groupName.length > 120) throw new Error('Válassz érvényes csoportot.');
+      const groupAvatarUrl = String(body.group_avatar_url || '').trim();
+      if (groupAvatarUrl && !groupAvatarUrl.startsWith(`${SB_URL}/storage/v1/object/public/mh-group-avatars/${user.id}/groups/`)) throw new Error('Choose a group avatar uploaded by this teacher account.');
+      const roster = Array.isArray(body.student_roster) ? body.student_roster.slice(0, 100).map((student: Json) => ({
+        name: String(student.name || '').trim().slice(0, 120),
+        nickname: String(student.nickname || '').trim().slice(0, 80),
+      })).filter((student: Json) => student.name) : [];
+      await db('mh_tests', `id=eq.${encodeURIComponent(testId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ group_name: groupName, group_avatar_url: groupAvatarUrl || null, student_roster: roster, updated_at: new Date().toISOString() }) });
+      return reply({ ok: true, group_name: groupName });
+    }
+    if (action === 'close_test') {
+      const testId = String(body.test_id || '');
+      await ensureTeacherOwnsTest(testId, user.id);
+      await db('mh_tests', `id=eq.${encodeURIComponent(testId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'closed', updated_at: new Date().toISOString() }) });
+      return reply({ ok: true });
+    }
+    if (action === 'reopen_test') {
+      const testId = String(body.test_id || '');
+      await ensureTeacherOwnsTest(testId, user.id);
+      await db('mh_tests', `id=eq.${encodeURIComponent(testId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'published', updated_at: new Date().toISOString() }) });
+      return reply({ ok: true });
+    }
+    if (action === 'review_submission') {
+      const submissionId = String(body.submission_id || '');
+      const rows = await db('mh_submissions', `id=eq.${encodeURIComponent(submissionId)}&select=*&limit=1`);
+      if (!rows?.length) throw new Error('Submission not found.');
+      const submission = rows[0];
+      await ensureTeacherOwnsTest(String(submission.test_id), user.id);
+      const items = await db('mh_test_items', `test_id=eq.${encodeURIComponent(submission.test_id)}&select=id,position,max_points&order=position.asc`);
+      const requested = Array.isArray(body.scores) ? body.scores : [];
+      if (requested.length !== items.length) throw new Error('Score list does not match the test.');
+      const manual: Record<string, number> = {};
+      const finalScores = items.map((item: Json, i: number) => {
+        const value = requested[i];
+        if (value === null || value === undefined || value === '') return Number(submission.automatic_scores[i] || 0);
+        const score = Number(value), max = Number(item.max_points || 1);
+        if (!Number.isFinite(score) || score < 0 || score > max || Math.abs(score * 2 - Math.round(score * 2)) > 1e-8) throw new Error('Manual score must be 0, 0.5, or another half-point value up to the item maximum.');
+        manual[String(i)] = score;
+        return score;
+      });
+      const extraPoints = body.extra_points === undefined ? Number(submission.manual_scores?.extra || 0) : Number(body.extra_points || 0);
+      if (!Number.isFinite(extraPoints) || extraPoints < 0 || Math.abs(extraPoints * 2 - Math.round(extraPoints * 2)) > 1e-8) throw new Error('Extra points must be zero or a positive half-point value.');
+      if (extraPoints > 0) manual.extra = extraPoints;
+      const total = finalScores.reduce((sum: number, score: number) => sum + score, 0) + extraPoints;
+      await db('mh_submission_revisions', '', { method: 'POST', body: JSON.stringify({ submission_id: submission.id, actor: 'teacher', old_answers: submission.answers, old_manual_scores: submission.manual_scores, old_final_total: submission.final_total }) });
+      await db('mh_submissions', `id=eq.${encodeURIComponent(submissionId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ manual_scores: manual, final_total: total, updated_at: new Date().toISOString() }) });
+      return reply({ ok: true, final_total: total, max_total: Number(submission.max_total) });
+    }
+    throw new Error('Unknown action.');
+  } catch (error) {
+    const message = String((error as Error).message || error);
+    const status = /sign in|session|authorized|teacher account|edit link|unavailable|closed/i.test(message) ? 403 : 400;
+    return fail(message, status);
+  }
+});
