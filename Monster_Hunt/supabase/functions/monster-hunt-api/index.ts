@@ -246,7 +246,10 @@ Deno.serve(async (req: Request) => {
         manual[String(i)] = score;
         return score;
       });
-      const total = finalScores.reduce((sum: number, score: number) => sum + score, 0);
+      const extraPoints = body.extra_points === undefined ? Number(submission.manual_scores?.extra || 0) : Number(body.extra_points || 0);
+      if (!Number.isFinite(extraPoints) || extraPoints < 0 || Math.abs(extraPoints * 2 - Math.round(extraPoints * 2)) > 1e-8) throw new Error('Extra points must be zero or a positive half-point value.');
+      if (extraPoints > 0) manual.extra = extraPoints;
+      const total = finalScores.reduce((sum: number, score: number) => sum + score, 0) + extraPoints;
       await db('mh_submission_revisions', '', { method: 'POST', body: JSON.stringify({ submission_id: submission.id, actor: 'teacher', old_answers: submission.answers, old_manual_scores: submission.manual_scores, old_final_total: submission.final_total }) });
       await db('mh_submissions', `id=eq.${encodeURIComponent(submissionId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ manual_scores: manual, final_total: total, updated_at: new Date().toISOString() }) });
       return reply({ ok: true, final_total: total, max_total: Number(submission.max_total) });
