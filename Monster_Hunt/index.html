@@ -25,14 +25,8 @@
 
   <section id="loginView" class="view active">
     <div class="panel paper login-card">
-      <div class="eyebrow">Tanári belépés</div><h1>Dolgozatműhely</h1>
-      <p class="muted">A tanári felület belépést kér. A diákok a nekik küldött dolgozatlinket nyitják meg, tanári fiók nélkül.</p>
-      <form id="authForm">
-        <div class="field"><label for="authEmail">E-mail-cím</label><input id="authEmail" type="email" autocomplete="username" required></div>
-        <div class="field"><label for="authPassword">Jelszó</label><input id="authPassword" type="password" autocomplete="current-password" minlength="8" required></div>
-        <div class="actions"><button class="btn primary" type="submit">Belépés</button><button id="signUpBtn" class="btn" type="button">Tanári fiók létrehozása</button></div>
-      </form>
-      <div id="authNotice" class="notice hidden" role="status"></div>
+      <div class="eyebrow">Tanári felület</div><h1>Dolgozatműhely</h1>
+      <p class="muted">A tanári munkafelületet a személyes könyvjelződ nyitja meg. Ezt a címet ne oszd meg a diákokkal. A diákok csak a külön dolgozatlinket kapják meg.</p>
     </div>
   </section>
 
@@ -86,6 +80,9 @@
   const API_URL = `${SB_URL}/functions/v1/monster-hunt-api`;
   const SHEETS_URL = `${SB_URL}/functions/v1/duel-sheets`;
   const client = window.supabase.createClient(SB_URL, SB_KEY);
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  let teacherKey = localStorage.getItem('mh_teacher_key') || fragment.get('teacher') || '';
+  if(fragment.has('teacher')) { localStorage.setItem('mh_teacher_key', teacherKey); history.replaceState(null, '', location.pathname + location.search); }
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const testId = params.get('test');
@@ -103,11 +100,11 @@
   function note(id, text, error = false) { const el=$(id); el.textContent=text; el.classList.remove('hidden','error'); if(error)el.classList.add('error'); }
   function clearNote(id) { const el=$(id); el.textContent=''; el.classList.add('hidden'); el.classList.remove('error'); }
   function setBusy(button, busy, label='') { button.disabled=busy; button.dataset.original ||= button.textContent; button.innerHTML=busy?'<span class="spinner"></span>Dolgozom…':(label||button.dataset.original); }
-  function showTeacher() { $('loginView').classList.remove('active'); $('teacherView').classList.add('active'); $('teacherNav').classList.remove('hidden'); $('userBadge').classList.remove('hidden'); $('userBadge').textContent=client.auth.getUser ? 'Tanári felület' : ''; }
+  function showTeacher() { $('loginView').classList.remove('active'); $('teacherView').classList.add('active'); $('teacherNav').classList.remove('hidden'); $('userBadge').classList.remove('hidden'); $('userBadge').textContent='Tanári mód ezen az eszközön'; }
   function showView(id) { document.querySelectorAll('#teacherView > .view').forEach(v=>v.classList.remove('active')); $(id).classList.add('active'); document.querySelectorAll('#teacherNav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id)); }
   async function api(action, body={}, method='POST', publicCall=false) {
     const headers={'Content-Type':'application/json','apikey':SB_KEY};
-    if(!publicCall){const {data}=await client.auth.getSession();if(data.session)headers.Authorization=`Bearer ${data.session.access_token}`;}
+    if(!publicCall){if(teacherKey)headers['x-teacher-key']=teacherKey;else{const {data}=await client.auth.getSession();if(data.session)headers.Authorization=`Bearer ${data.session.access_token}`;}}
     const options=method==='GET'?{method:'GET',headers}:{method:'POST',headers,body:JSON.stringify({action,...body})};
     const url=method==='GET'?`${API_URL}?${new URLSearchParams({action,...body})}`:API_URL;
     const response=await fetch(url,options);const json=await response.json();if(!response.ok||!json.ok)throw new Error(json.error||'A kérés nem sikerült.');return json;
@@ -201,17 +198,14 @@
   }
   async function setup() {
     if(testId){if(submissionId&&editToken&&studentMode!=='edit')await showMonster();else await initStudent();return}
-    const {data}=await client.auth.getSession();if(data.session){try{const who=await client.auth.getUser();$('userBadge').textContent=who.data.user?.email||'Tanári fiók';showTeacher();await loadTests()}catch{ $('loginView').classList.add('active')}}
+    if(teacherKey){showTeacher();await loadTests();return}
+    $('loginView').classList.add('active');
   }
-  $('authForm').addEventListener('submit',async e=>{e.preventDefault();clearNote('authNotice');try{const{error}=await client.auth.signInWithPassword({email:$('authEmail').value.trim(),password:$('authPassword').value});if(error)throw error;const who=await client.auth.getUser();$('userBadge').textContent=who.data.user?.email||'Tanári fiók';showTeacher();await loadTests()}catch(error){note('authNotice',error.message||'Sikertelen belépés.',true)}});
-  $('signUpBtn').addEventListener('click',async()=>{clearNote('authNotice');try{const{data,error}=await client.auth.signUp({email:$('authEmail').value.trim(),password:$('authPassword').value});if(error)throw error;note('authNotice',data.session?'A tanári fiók elkészült.':'Ellenőrizd az e-mail-fiókodat, és erősítsd meg a regisztrációt.')}catch(error){note('authNotice',error.message||'A fiók nem jött létre.',true)}});
-  $('signOutBtn').addEventListener('click',async()=>{await client.auth.signOut();location.reload()});
   $('teacherNav').addEventListener('click',e=>{const btn=e.target.closest('button[data-view]');if(!btn)return;showView(btn.dataset.view);if(btn.dataset.view==='archiveView')loadTests()});
   $('loadDuelBtn').addEventListener('click',loadDuel);$('duelTab').addEventListener('change',loadDuelTab);$('wordSearch').addEventListener('input',renderWords);$('selectVisibleBtn').addEventListener('click',()=>{const term=$('wordSearch').value.trim().toLocaleLowerCase();duelWords.forEach(w=>{if(!term||`${w.block} ${w.attack}`.toLocaleLowerCase().includes(term))selected.add(w.id)});renderWords()});$('clearWordsBtn').addEventListener('click',()=>{selected.clear();renderWords()});$('createTestBtn').addEventListener('click',createTest);
   $('reviewTestSelect').addEventListener('change',()=>loadResults($('reviewTestSelect').value));$('backResultsBtn').addEventListener('click',()=>$('submissionReview').classList.add('hidden'));$('saveReviewBtn').addEventListener('click',saveReview);$('submitAnswersBtn').addEventListener('click',submitStudent);
       $('editAnswersBtn').addEventListener('click',()=>{const link=new URL(location.href);link.searchParams.set('mode','edit');location.href=link.toString()});
   $('copyEditLinkBtn').addEventListener('click',()=>navigator.clipboard.writeText(location.href).then(()=>note('monsterNotice','Szerkesztőlink másolva.')));
-  client.auth.onAuthStateChange((_event,session)=>{if(session&&!testId){$('userBadge').textContent=session.user.email||'Tanári fiók';$('userBadge').classList.remove('hidden');$('signOutBtn').classList.remove('hidden')}});
   setup();
 })();
 </script>
