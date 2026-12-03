@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'project_4_upgraded_vocab_practice.html'
+      - 'Monster_Hunt/neocities_redirect.html'
       - '.github/workflows/deploy-neocities.yml'
   workflow_dispatch:
 
@@ -13,6 +14,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Upload Monster Hunt redirect
+        env:
+          NEOCITIES_API_KEY: ${{ secrets.NEOCITIES_API_KEY }}
+        run: |
+          set -e
+          test -n "$NEOCITIES_API_KEY"
+
+          RESPONSE=$(curl -sS --fail-with-body \
+            -H "Authorization: Bearer $NEOCITIES_API_KEY" \
+            -F "Monster_Hunt/index.html=@Monster_Hunt/neocities_redirect.html" \
+            https://neocities.org/api/upload)
+          echo "$RESPONSE"
+          echo "$RESPONSE" | grep -q '"result"[[:space:]]*:[[:space:]]*"success"'
       - name: Upload Project 4 vocab practice
         env:
           NEOCITIES_API_KEY: ${{ secrets.NEOCITIES_API_KEY }}
