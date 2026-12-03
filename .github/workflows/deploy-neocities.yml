@@ -1,11 +1,10 @@
-name: Deploy pages to Neocities
+name: Deploy Project 4 to Neocities
 
 on:
   push:
     branches: [main]
     paths:
       - 'project_4_upgraded_vocab_practice.html'
-      - 'Monster_Hunt/index.html'
       - '.github/workflows/deploy-neocities.yml'
   workflow_dispatch:
 
@@ -14,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Upload Project 4 vocab practice and Monster Hunt
+      - name: Upload Project 4 vocab practice
         env:
           NEOCITIES_API_KEY: ${{ secrets.NEOCITIES_API_KEY }}
         run: |
@@ -24,15 +23,6 @@ jobs:
           RESPONSE=$(curl -sS --fail-with-body \
             -H "Authorization: Bearer $NEOCITIES_API_KEY" \
             -F "Beni_gyakorlás/project_4_upgraded_vocab_practice.html=@project_4_upgraded_vocab_practice.html" \
-            -F "Monster_Hunt/index.html=@Monster_Hunt/index.html" \
             https://neocities.org/api/upload)
           echo "$RESPONSE"
           echo "$RESPONSE" | grep -q '"result"[[:space:]]*:[[:space:]]*"success"'
-
-          LIST=$(curl -sS --fail-with-body \
-            -H "Authorization: Bearer $NEOCITIES_API_KEY" \
-            --get --data-urlencode "path=Monster_Hunt" \
-            https://neocities.org/api/list)
-          echo "$LIST"
-          echo "$LIST" | grep -Fq '"path":"Monster_Hunt/index.html"' || \
-          echo "$LIST" | grep -Fq '"path": "Monster_Hunt/index.html"'
