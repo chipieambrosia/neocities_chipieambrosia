@@ -193,6 +193,38 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, score: score.total, max_score: score.max });
     }
     const user = await teacher(req);
+    if (action === 'update_test') {
+      const testId = String(body.test_id || '');
+      const { test } = await getTest(testId, user.id, true);
+      const title = String(body.title || '').trim();
+      const group = String(body.group_name || '').trim();
+      const testType = String(test.test_type || 'vocab');
+      const sourceUrl = String(body.source_sheet_url || '').trim();
+      const sourceTitle = String(body.source_sheet_title || '').trim();
+      const sourceGid = body.source_gid === null || body.source_gid === undefined || body.source_gid === '' ? null : Number(body.source_gid);
+      const groupAvatarUrl = String(body.group_avatar_url || test.group_avatar_url || '').trim();
+      const monsterGifUrl = String(body.monster_gif_url || '').trim();
+      const items = Array.isArray(body.items) ? body.items as Json[] : [];
+      if (!title || title.length > 160) throw new Error('Adj meg egy legfeljebb 160 karakteres dolgozatnevet.');
+      if (testType === 'vocab' && (!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(sourceUrl) || !sourceTitle || !Number.isSafeInteger(sourceGid))) throw new Error('A Duel List forrásadatai hiányoznak.');
+      if (monsterGifUrl && !monsterGifUrl.startsWith(SB_URL + '/storage/v1/object/public/mh-gifs/' + user.id + '/')) throw new Error('Csak a saját fiókod GIF-jét választhatod.');
+      if (groupAvatarUrl && !groupAvatarUrl.startsWith(SB_URL + '/storage/v1/object/public/mh-group-avatars/' + user.id + '/groups/')) throw new Error('Érvénytelen csoportkép.');
+      if (items.length < 1 || items.length > 15) throw new Error('Egy dolgozat 1–15 kérdésből állhat.');
+      if (items.some(item => !String(item.task_label || '').trim() || !String(item.attack || '').trim() || !String(item.block || '').trim() || !['short','multiple_choice'].includes(String(item.question_type || 'short')) || (String(item.question_type)==='multiple_choice' && (!Array.isArray(item.choices) || item.choices.length < 2 || !item.choices.some((choice: unknown) => String(choice).trim().toLocaleLowerCase('hu') === String(item.block).trim().toLocaleLowerCase('hu')))))) throw new Error('Ellenőrizd a feladatokat, kérdéseket, válaszokat és a feleletválasztós opciókat.');
+      const roster = Array.isArray(body.student_roster) ? body.student_roster.slice(0, 100).map((student: Json) => ({ name: String(student.name || '').trim().slice(0, 120), nickname: String(student.nickname || '').trim().slice(0, 80) })).filter((student: Json) => student.name) : [];
+      await db('mh_tests', 'id=eq.' + encodeURIComponent(testId) + '&owner_id=eq.' + encodeURIComponent(user.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ title, group_name: group, group_avatar_url: groupAvatarUrl || null, student_roster: roster, instructions: String(body.instructions || '').slice(0, 2000), source_sheet_url: sourceUrl || null, source_sheet_title: sourceTitle || null, source_gid: sourceGid, monster_gif_url: monsterGifUrl || null, updated_at: new Date().toISOString() }) });
+      const itemRows = items.map((item, index) => {
+        const block = String(item.block || '').trim();
+        return { position: index + 1, attack: String(item.attack || '').trim(), block, acceptable_answers: block.split(/\s\/\s/).map(x => x.trim()).filter(Boolean), max_points: Number(item.max_points || 1), task_label: String(item.task_label || '').trim().slice(0, 500), question_type: String(item.question_type || 'short'), choices: Array.isArray(item.choices) ? item.choices.map(String).map(x => x.trim()).filter(Boolean).slice(0, 20) : [], task_image_url: String(item.task_image_url || '').startsWith(SB_URL + '/storage/v1/object/public/mh-group-avatars/' + user.id + '/questions/') ? String(item.task_image_url) : null, task_image_position: ['left','right','above','below'].includes(String(item.task_image_position)) ? String(item.task_image_position) : 'above' };
+      });
+      await db('rpc/mh_replace_test_items', '', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ p_test_id: testId, p_items: itemRows }) });
+      const submissions = await db('mh_submissions', 'test_id=eq.' + encodeURIComponent(testId) + '&select=id,answers');
+      for (const submission of submissions || []) {
+        const score = calculate(itemRows, Array.isArray(submission.answers) ? submission.answers : []);
+        await db('mh_submissions', 'id=eq.' + encodeURIComponent(submission.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ automatic_scores: score.scores, automatic_total: score.total, final_total: score.total, max_total: score.max, manual_scores: {} }) });
+      }
+      return reply({ ok: true, test_id: testId, questions: itemRows.length, regraded_submissions: (submissions || []).length });
+    }
     if (action === 'create_test') {
       const title = String(body.title || '').trim();
       const group = String(body.group_name || '').trim();
