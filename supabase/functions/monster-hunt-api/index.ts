@@ -133,6 +133,10 @@ Deno.serve(async (req: Request) => {
         return reply({ ok: true, submission: { id: row.id, test_id: row.test_id, student_name: row.student_name, caerusia_nickname: row.caerusia_nickname || '', answers: row.answers, score: Number(row.final_total), max_score: Number(row.max_total) } });
       }
       const user = await teacher(req);
+      if (action === 'list_group_duel_links') {
+        const links = await db('mh_group_duel_links', 'owner_id=eq.' + encodeURIComponent(user.id) + '&select=group_name,sheet_url,updated_at&order=group_name.asc');
+        return reply({ ok: true, links });
+      }
       if (action === 'list_group_banners') {
         const groupName = String(url.searchParams.get('group_name') || '').trim();
         if (!groupName) throw new Error('Válassz csoportot.');
@@ -328,6 +332,23 @@ Deno.serve(async (req: Request) => {
         if (!removal.ok) console.error('Banner gallery record removed, but storage cleanup failed:', await removal.text());
       }
       return reply({ ok: true, retained_for_existing_tests: !!usedByTests?.length });
+    }
+    if (action === 'save_group_duel_link') {
+      const groupName = String(body.group_name || '').trim();
+      const sheetUrl = String(body.sheet_url || '').trim();
+      if (!groupName || groupName.length > 120) throw new Error('Válassz érvényes csoportot.');
+      if (sheetUrl && !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+(?:\/|$)/.test(sheetUrl)) throw new Error('Adj meg érvényes Google Sheet-linket.');
+      const filter = 'owner_id=eq.' + encodeURIComponent(user.id) + '&group_name=eq.' + encodeURIComponent(groupName);
+      if (!sheetUrl) {
+        await db('mh_group_duel_links', filter, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+        return reply({ ok: true, deleted: true });
+      }
+      await db('mh_group_duel_links', 'on_conflict=owner_id,group_name', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ owner_id: user.id, group_name: groupName, sheet_url: sheetUrl, updated_at: new Date().toISOString() }),
+      });
+      return reply({ ok: true, group_name: groupName, sheet_url: sheetUrl });
     }
     if (action === 'rename_group_banners') {
       const oldGroup = String(body.old_group_name || '').trim();
