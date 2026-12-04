@@ -77,7 +77,7 @@ async function getTest(testId: string, ownerId?: string, allowClosed = false) {
   const rows = await db('mh_tests', filter);
   if (!rows?.length) throw new Error('This test is unavailable or closed.');
   const test = rows[0];
-  const items = await db('mh_test_items', `test_id=eq.${test.id}&select=id,position,attack,block,acceptable_answers,max_points,task_label,question_type,choices&order=position.asc`);
+  const items = await db('mh_test_items', `test_id=eq.${test.id}&select=id,position,attack,block,acceptable_answers,max_points,task_label,question_type,choices,task_image_url,task_image_position&order=position.asc`);
   if (!items?.length) throw new Error('This test has no questions.');
   return { test, items: items as Json[] };
 }
@@ -87,7 +87,7 @@ function publicTest(test: Json, items: Json[]) {
     instructions: test.instructions, monster_gif_url: test.monster_gif_url,
     max_total: items.reduce((sum, item) => sum + Number(item.max_points || 1), 0),
     student_roster: Array.isArray(test.student_roster) ? test.student_roster : [],
-    questions: items.map(item => ({ id: item.id, position: item.position, attack: item.attack, max_points: item.max_points, task_label: item.task_label || 'Szókikérdezés', question_type: item.question_type || 'short', choices: Array.isArray(item.choices) ? item.choices : [] })),
+    questions: items.map(item => ({ id: item.id, position: item.position, attack: item.attack, max_points: item.max_points, task_label: item.task_label || 'Szókikérdezés', question_type: item.question_type || 'short', choices: Array.isArray(item.choices) ? item.choices : [], task_image_url: item.task_image_url || '', task_image_position: item.task_image_position || 'above' })),
   };
 }
 async function ensureTeacherOwnsTest(testId: string, ownerId: string) {
@@ -135,6 +135,11 @@ Deno.serve(async (req: Request) => {
       const user = await teacher(req);
       if (action === 'list_tests') {
         const tests = await db('mh_tests', `owner_id=eq.${user.id}&select=id,title,group_name,group_avatar_url,test_type,source_sheet_title,source_gid,monster_gif_url,status,created_at&order=created_at.desc`);
+        const ids = (tests || []).map((test: Json) => String(test.id));
+        const submissions = ids.length ? await db('mh_submissions', `test_id=in.(${ids.join(',')})&select=test_id,submitted_at`) : [];
+        const dates = new Map<string, Map<string, number>>();
+        for (const row of submissions || []) { const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(row.submitted_at)); if (!dates.has(row.test_id)) dates.set(row.test_id, new Map()); const counts = dates.get(row.test_id)!; counts.set(day, (counts.get(day) || 0) + 1); }
+        for (const test of tests || []) { const counts = dates.get(String(test.id)); if (!counts?.size) continue; const [day, count] = [...counts.entries()].sort((a,b) => b[1]-a[1] || b[0].localeCompare(a[0]))[0]; test.submission_date = day; test.submission_count = count; }
         return reply({ ok: true, tests });
       }
       if (action === 'get_results') {
@@ -216,7 +221,7 @@ Deno.serve(async (req: Request) => {
         return { test_id: test.id, position: index + 1, attack: String(item.attack || '').trim(), block,
           acceptable_answers: block.split(/\s\/\s/).map(x => x.trim()).filter(Boolean), max_points: Number(item.max_points || 1),
           task_label: String(item.task_label || (testType === 'vocab' ? 'Szókikérdezés' : 'Feladat')).trim().slice(0, 500),
-          question_type: String(item.question_type || 'short'), choices: Array.isArray(item.choices) ? item.choices.map(String).map(x => x.trim()).filter(Boolean).slice(0, 20) : [] };
+          question_type: String(item.question_type || 'short'), choices: Array.isArray(item.choices) ? item.choices.map(String).map(x => x.trim()).filter(Boolean).slice(0, 20) : [], task_image_url: String(item.task_image_url || '').startsWith(`${SB_URL}/storage/v1/object/public/mh-group-avatars/${user.id}/questions/`) ? String(item.task_image_url) : null, task_image_position: ['left','right','above','below'].includes(String(item.task_image_position)) ? String(item.task_image_position) : 'above' };
       });
       try {
         await db('mh_test_items', '', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(itemRows) });
@@ -225,6 +230,27 @@ Deno.serve(async (req: Request) => {
         throw error;
       }
       return reply({ ok: true, test: { id: test.id, title: test.title } });
+    }
+    if (action === 'upload_task_image') {
+      const testId = String(body.test_id || '');
+      await ensureTeacherOwnsTest(testId, user.id);
+      const dataUrl = String(body.data_url || '');
+      const match = dataUrl.match(/^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) throw new Error('PNG, JPEG, WebP vagy GIF képet válassz.');
+      const extension = match[1] === 'jpeg' ? 'jpg' : match[1];
+      const mimeType = `image/${match[1]}`;
+      const binary = atob(match[2]);
+      if (binary.length > 5 * 1024 * 1024) throw new Error('A feladat képe legfeljebb 5 MB lehet.');
+      const positions = Array.isArray(body.positions) ? body.positions.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 15) : [];
+      const imagePosition = String(body.image_position || 'above');
+      if (!positions.length || !['left','right','above','below'].includes(imagePosition)) throw new Error('Érvénytelen képpozíció vagy feladat.');
+      const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+      const path = `${user.id}/questions/${crypto.randomUUID()}.${extension}`;
+      const upload = await fetch(`${SB_URL}/storage/v1/object/mh-group-avatars/${path}`, { method: 'POST', headers: adminHeaders({ 'Content-Type': mimeType, 'x-upsert': 'true' }), body: bytes });
+      if (!upload.ok) throw new Error('A feladatkép feltöltése nem sikerült.');
+      const publicUrl = `${SB_URL}/storage/v1/object/public/mh-group-avatars/${path}`;
+      await db('mh_test_items', `test_id=eq.${encodeURIComponent(testId)}&position=in.(${positions.join(',')})`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ task_image_url: publicUrl, task_image_position: imagePosition }) });
+      return reply({ ok: true, image_url: publicUrl });
     }
     if (action === 'upload_group_avatar') {
       const groupName = String(body.group_name || '').trim();
