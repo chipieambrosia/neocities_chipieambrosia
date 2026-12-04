@@ -313,6 +313,22 @@ Deno.serve(async (req: Request) => {
       const rows = await db('mh_group_banners', '', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ owner_id: user.id, group_name: groupName, banner_url: publicUrl }) });
       return reply({ ok: true, id: rows[0].id, group_name: groupName, banner_url: publicUrl });
     }
+    if (action === 'delete_group_banner') {
+      const bannerId = String(body.banner_id || '').trim();
+      if (!bannerId) throw new Error('Hiányzik a törlendő banner azonosítója.');
+      const rows = await db('mh_group_banners', `id=eq.${encodeURIComponent(bannerId)}&owner_id=eq.${encodeURIComponent(user.id)}&select=id,banner_url`);
+      if (!rows?.length) throw new Error('A banner nem található a csoport galériájában.');
+      const bannerUrl = String(rows[0].banner_url || '');
+      await db('mh_group_banners', `id=eq.${encodeURIComponent(bannerId)}&owner_id=eq.${encodeURIComponent(user.id)}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      const usedByTests = await db('mh_tests', `owner_id=eq.${encodeURIComponent(user.id)}&banner_url=eq.${encodeURIComponent(bannerUrl)}&select=id&limit=1`);
+      const marker = '/storage/v1/object/public/mh-group-avatars/';
+      const storagePath = bannerUrl.includes(marker) ? decodeURIComponent(bannerUrl.split(marker)[1]) : '';
+      if (!usedByTests?.length && storagePath.startsWith(`${user.id}/banners/`)) {
+        const removal = await fetch(`${SB_URL}/storage/v1/object/mh-group-avatars`, { method: 'DELETE', headers: adminHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ prefixes: [storagePath] }) });
+        if (!removal.ok) console.error('Banner gallery record removed, but storage cleanup failed:', await removal.text());
+      }
+      return reply({ ok: true, retained_for_existing_tests: !!usedByTests?.length });
+    }
     if (action === 'rename_group_banners') {
       const oldGroup = String(body.old_group_name || '').trim();
       const groupName = String(body.group_name || '').trim();
