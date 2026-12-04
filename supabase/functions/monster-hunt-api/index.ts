@@ -337,7 +337,7 @@ Deno.serve(async (req: Request) => {
       const groupName = String(body.group_name || '').trim();
       const sheetUrl = String(body.sheet_url || '').trim();
       if (!groupName || groupName.length > 120) throw new Error('Válassz érvényes csoportot.');
-      if (sheetUrl && !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+(?:\/|$)/.test(sheetUrl)) throw new Error('Adj meg érvényes Google Sheet-linket.');
+      if (sheetUrl && !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+(?:\/|\?|#|$)/.test(sheetUrl)) throw new Error('Adj meg érvényes Google Sheet-linket.');
       const filter = 'owner_id=eq.' + encodeURIComponent(user.id) + '&group_name=eq.' + encodeURIComponent(groupName);
       if (!sheetUrl) {
         await db('mh_group_duel_links', filter, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
