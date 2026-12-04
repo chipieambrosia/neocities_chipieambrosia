@@ -344,6 +344,30 @@ Deno.serve(async (req: Request) => {
       }
       return reply({ ok: true, retained_for_existing_tests: !!usedByTests?.length });
     }
+    if (action === 'save_group_configs') {
+      if (!Array.isArray(body.groups) || body.groups.length > 100) throw new Error('Érvénytelen csoportlista.');
+      const rows = (body.groups as Json[]).map((config) => {
+        const groupName = String(config.group_name || '').trim();
+        if (!groupName || groupName.length > 120 || !Array.isArray(config.students) || config.students.length > 100) throw new Error('Ellenőrizd a csoport nevét és névsorát.');
+        const students = (config.students as Json[]).map((student) => {
+          const name = String(student.name || '').trim();
+          const nickname = String(student.nickname || '').trim();
+          if (!name || name.length > 120 || nickname.length > 80) throw new Error('Ellenőrizd a csoport névsorát és beceneveit.');
+          return { name, nickname };
+        });
+        const avatar = String(config.group_avatar_url || '').trim();
+        if (avatar && !avatar.startsWith(`${SB_URL}/storage/v1/object/public/mh-group-avatars/${user.id}/groups/`)) throw new Error('Érvénytelen csoportkép.');
+        const incomingOverrides = config.nickname_overrides && typeof config.nickname_overrides === 'object' && !Array.isArray(config.nickname_overrides) ? config.nickname_overrides as Json : {};
+        const overrides: Json = {};
+        for (const [student, nickname] of Object.entries(incomingOverrides)) {
+          const name = String(student).trim(); const value = String(nickname || '').trim();
+          if (name && name.length <= 120 && value.length <= 80 && value) overrides[name] = value;
+        }
+        return { owner_id: user.id, group_name: groupName, students, group_avatar_url: avatar || null, nickname_overrides: overrides, updated_at: new Date().toISOString() };
+      });
+      if (rows.length) await db('mh_group_configs', 'on_conflict=owner_id,group_name', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) });
+      return reply({ ok: true, saved: rows.length });
+    }
     if (action === 'save_group_config') {
       const groupName = String(body.group_name || '').trim();
       if (!groupName || groupName.length > 120) throw new Error('Válassz érvényes csoportot.');
