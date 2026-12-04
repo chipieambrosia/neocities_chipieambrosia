@@ -24,6 +24,13 @@ async function db(table: string, query = '', init: RequestInit = {}) {
   if (!response.ok) throw new Error(`Database request failed (${response.status}): ${text.slice(0, 250)}`);
   return text ? JSON.parse(text) : null;
 }
+async function upsertGroupConfig(ownerId: string, groupName: string, patch: Json = {}) {
+  const existing = await db('mh_group_configs', 'owner_id=eq.' + encodeURIComponent(ownerId) + '&group_name=eq.' + encodeURIComponent(groupName) + '&select=students,group_avatar_url,nickname_overrides&limit=1');
+  const current = existing?.[0] || {};
+  const row = { owner_id: ownerId, group_name: groupName, students: current.students || [], group_avatar_url: current.group_avatar_url || null, nickname_overrides: current.nickname_overrides || {}, ...patch, updated_at: new Date().toISOString() };
+  await db('mh_group_configs', 'on_conflict=owner_id,group_name', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(row) });
+  return row;
+}
 async function teacher(req: Request) {
   const accessKey = req.headers.get('x-teacher-key') || '';
   if (accessKey) {
@@ -133,6 +140,10 @@ Deno.serve(async (req: Request) => {
         return reply({ ok: true, submission: { id: row.id, test_id: row.test_id, student_name: row.student_name, caerusia_nickname: row.caerusia_nickname || '', answers: row.answers, score: Number(row.final_total), max_score: Number(row.max_total) } });
       }
       const user = await teacher(req);
+      if (action === 'list_group_configs') {
+        const groups = await db('mh_group_configs', 'owner_id=eq.' + encodeURIComponent(user.id) + '&select=group_name,students,group_avatar_url,nickname_overrides,updated_at&order=group_name.asc');
+        return reply({ ok: true, groups });
+      }
       if (action === 'list_group_duel_links') {
         const links = await db('mh_group_duel_links', 'owner_id=eq.' + encodeURIComponent(user.id) + '&select=group_name,sheet_url,updated_at&order=group_name.asc');
         return reply({ ok: true, links });
@@ -333,6 +344,36 @@ Deno.serve(async (req: Request) => {
       }
       return reply({ ok: true, retained_for_existing_tests: !!usedByTests?.length });
     }
+    if (action === 'save_group_config') {
+      const groupName = String(body.group_name || '').trim();
+      if (!groupName || groupName.length > 120) throw new Error('Válassz érvényes csoportot.');
+      if (!Array.isArray(body.students) || body.students.length > 100) throw new Error('A névsor legfeljebb 100 diákot tartalmazhat.');
+      const students = body.students.map((student: Json) => {
+        const name = String(student.name || '').trim();
+        const nickname = String(student.nickname || '').trim();
+        if (!name || name.length > 120 || nickname.length > 80) throw new Error('Ellenőrizd a csoport névsorát és beceneveit.');
+        return { name, nickname };
+      });
+      const avatar = String(body.group_avatar_url || '').trim();
+      if (avatar && !avatar.startsWith(`${SB_URL}/storage/v1/object/public/mh-group-avatars/${user.id}/groups/`)) throw new Error('Érvénytelen csoportkép.');
+      const incomingOverrides = body.nickname_overrides && typeof body.nickname_overrides === 'object' && !Array.isArray(body.nickname_overrides) ? body.nickname_overrides as Json : {};
+      const overrides: Json = {};
+      for (const [student, nickname] of Object.entries(incomingOverrides)) {
+        const name = String(student).trim(); const value = String(nickname || '').trim();
+        if (name && name.length <= 120 && value.length <= 80 && value) overrides[name] = value;
+      }
+      await upsertGroupConfig(user.id, groupName, { students, group_avatar_url: avatar || null, nickname_overrides: overrides });
+      return reply({ ok: true, group_name: groupName });
+    }
+    if (action === 'delete_group_config') {
+      const groupName = String(body.group_name || '').trim();
+      if (!groupName) throw new Error('Válassz csoportot.');
+      const filter = 'owner_id=eq.' + encodeURIComponent(user.id) + '&group_name=eq.' + encodeURIComponent(groupName);
+      await db('mh_group_configs', filter, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      await db('mh_group_duel_links', filter, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      await db('mh_group_banners', filter, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      return reply({ ok: true });
+    }
     if (action === 'save_group_duel_link') {
       const groupName = String(body.group_name || '').trim();
       const sheetUrl = String(body.sheet_url || '').trim();
@@ -354,7 +395,11 @@ Deno.serve(async (req: Request) => {
       const oldGroup = String(body.old_group_name || '').trim();
       const groupName = String(body.group_name || '').trim();
       if (!oldGroup || !groupName || groupName.length > 120) throw new Error('Érvénytelen csoportnév.');
-      await db('mh_group_banners', 'owner_id=eq.' + encodeURIComponent(user.id) + '&group_name=eq.' + encodeURIComponent(oldGroup), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ group_name: groupName }) });
+      const oldFilter = 'owner_id=eq.' + encodeURIComponent(user.id) + '&group_name=eq.' + encodeURIComponent(oldGroup);
+      await db('mh_group_banners', oldFilter, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ group_name: groupName }) });
+      await db('mh_group_duel_links', oldFilter, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ group_name: groupName }) });
+      await db('mh_group_configs', oldFilter, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ group_name: groupName, updated_at: new Date().toISOString() }) });
+      await db('mh_tests', 'owner_id=eq.' + encodeURIComponent(user.id) + '&group_name=eq.' + encodeURIComponent(oldGroup), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ group_name: groupName }) });
       return reply({ ok: true });
     }
     if (action === 'upload_group_avatar') {
@@ -373,6 +418,7 @@ Deno.serve(async (req: Request) => {
       if (!upload.ok) throw new Error('A csoportkép feltöltése nem sikerült.');
       const publicUrl = `${SB_URL}/storage/v1/object/public/mh-group-avatars/${path}`;
       await db('mh_tests', `owner_id=eq.${encodeURIComponent(user.id)}&group_name=eq.${encodeURIComponent(groupName)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ group_avatar_url: publicUrl, updated_at: new Date().toISOString() }) });
+      await upsertGroupConfig(user.id, groupName, { group_avatar_url: publicUrl });
       return reply({ ok: true, group_name: groupName, group_avatar_url: publicUrl });
     }
     if (action === 'upload_gif') {
