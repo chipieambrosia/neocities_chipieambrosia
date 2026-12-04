@@ -218,8 +218,9 @@ Deno.serve(async (req: Request) => {
         return { position: index + 1, attack: String(item.attack || '').trim(), block, acceptable_answers: block.split(/\s\/\s/).map(x => x.trim()).filter(Boolean), max_points: Number(item.max_points || 1), task_label: String(item.task_label || '').trim().slice(0, 500), question_type: String(item.question_type || 'short'), choices: Array.isArray(item.choices) ? item.choices.map(String).map(x => x.trim()).filter(Boolean).slice(0, 20) : [], task_image_url: String(item.task_image_url || '').startsWith(SB_URL + '/storage/v1/object/public/mh-group-avatars/' + user.id + '/questions/') ? String(item.task_image_url) : null, task_image_position: ['left','right','above','below'].includes(String(item.task_image_position)) ? String(item.task_image_position) : 'above' };
       });
       await db('rpc/mh_replace_test_items', '', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ p_test_id: testId, p_items: itemRows }) });
-      const submissions = await db('mh_submissions', 'test_id=eq.' + encodeURIComponent(testId) + '&select=id,answers');
+      const submissions = await db('mh_submissions', 'test_id=eq.' + encodeURIComponent(testId) + '&select=id,answers,manual_scores,final_total');
       for (const submission of submissions || []) {
+        await db('mh_submission_revisions', '', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ submission_id: submission.id, actor: 'teacher', old_answers: submission.answers, old_manual_scores: submission.manual_scores || {}, old_final_total: submission.final_total }) });
         const score = calculate(itemRows, Array.isArray(submission.answers) ? submission.answers : []);
         await db('mh_submissions', 'id=eq.' + encodeURIComponent(submission.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ automatic_scores: score.scores, automatic_total: score.total, final_total: score.total, max_total: score.max, manual_scores: {} }) });
       }
