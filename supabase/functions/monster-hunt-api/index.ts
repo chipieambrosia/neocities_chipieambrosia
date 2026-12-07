@@ -154,6 +154,16 @@ Deno.serve(async (req: Request) => {
         const banners = await db('mh_group_banners', 'owner_id=eq.' + encodeURIComponent(user.id) + '&group_name=eq.' + encodeURIComponent(groupName) + '&select=id,banner_url,created_at&order=created_at.desc');
         return reply({ ok: true, banners });
       }
+      if (action === 'list_gifs') {
+        const [tests, library] = await Promise.all([
+          db('mh_tests', `owner_id=eq.${encodeURIComponent(user.id)}&select=title,monster_gif_url,created_at&monster_gif_url=not.is.null&order=created_at.desc`),
+          db('mh_gif_library', `owner_id=eq.${encodeURIComponent(user.id)}&select=gif_url,label,created_at&order=created_at.desc`),
+        ]);
+        const byUrl = new Map<string, Json>();
+        for (const row of library || []) byUrl.set(String(row.gif_url), { gif_url: row.gif_url, label: row.label || 'Feltöltött GIF', created_at: row.created_at });
+        for (const row of tests || []) if (row.monster_gif_url && !byUrl.has(String(row.monster_gif_url))) byUrl.set(String(row.monster_gif_url), { gif_url: row.monster_gif_url, label: row.title || 'Korábbi dolgozat GIF-je', created_at: row.created_at });
+        return reply({ ok: true, gifs: [...byUrl.values()] });
+      }
       if (action === 'list_tests') {
         const tests = await db('mh_tests', `owner_id=eq.${user.id}&select=id,title,group_name,group_avatar_url,banner_url,test_type,source_sheet_title,source_gid,monster_gif_url,status,created_at&order=created_at.desc`);
         const ids = (tests || []).map((test: Json) => String(test.id));
@@ -445,20 +455,24 @@ Deno.serve(async (req: Request) => {
       await upsertGroupConfig(user.id, groupName, { group_avatar_url: publicUrl });
       return reply({ ok: true, group_name: groupName, group_avatar_url: publicUrl });
     }
-    if (action === 'upload_gif') {
+    if (action === 'upload_gif' || action === 'upload_library_gif') {
+      const libraryOnly = action === 'upload_library_gif';
       const testId = String(body.test_id || '');
-      await ensureTeacherOwnsTest(testId, user.id);
+      let testTitle = String(body.label || '').slice(0, 160);
+      if (!libraryOnly) { await ensureTeacherOwnsTest(testId, user.id); const rows = await db('mh_tests', `id=eq.${encodeURIComponent(testId)}&owner_id=eq.${encodeURIComponent(user.id)}&select=title&limit=1`); testTitle = String(rows?.[0]?.title || testTitle); }
       const dataUrl = String(body.data_url || '');
       const match = dataUrl.match(/^data:image\/gif;base64,([A-Za-z0-9+/=]+)$/);
       if (!match) throw new Error('Choose an animated GIF file.');
       const binary = atob(match[1]);
       if (binary.length > 5 * 1024 * 1024) throw new Error('GIF size limit is 5 MB.');
       const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
-      const path = `${user.id}/${testId}/${crypto.randomUUID()}.gif`;
+      const folder = libraryOnly ? 'library' : testId;
+      const path = `${user.id}/${folder}/${crypto.randomUUID()}.gif`;
       const upload = await fetch(`${SB_URL}/storage/v1/object/mh-gifs/${path}`, { method: 'POST', headers: adminHeaders({ 'Content-Type': 'image/gif', 'x-upsert': 'true' }), body: bytes });
       if (!upload.ok) throw new Error('GIF upload failed.');
       const publicUrl = `${SB_URL}/storage/v1/object/public/mh-gifs/${path}`;
-      await db('mh_tests', `id=eq.${encodeURIComponent(testId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ monster_gif_url: publicUrl, updated_at: new Date().toISOString() }) });
+      await db('mh_gif_library', 'on_conflict=owner_id,gif_url', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ owner_id: user.id, gif_url: publicUrl, label: testTitle || 'Feltöltött GIF' }) });
+      if (!libraryOnly) await db('mh_tests', `id=eq.${encodeURIComponent(testId)}&owner_id=eq.${encodeURIComponent(user.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ monster_gif_url: publicUrl, updated_at: new Date().toISOString() }) });
       return reply({ ok: true, gif_url: publicUrl });
     }
     if (action === 'assign_test_group') {
