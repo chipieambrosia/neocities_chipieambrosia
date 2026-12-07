@@ -511,12 +511,15 @@
     return dictionary[value]||value;
   }
   function localized(value){return language==="en"?dynamic(String(value).trim()):String(value);}
+  var userDataSelects=["groupSelect","duelTab","manageGroupSelect","archiveGroupFilter","reviewTestSelect","studentName","studentCaerusiaName","testGroupTarget"];
   function isProtectedText(node){
     if(!node||!node.parentElement)return true;
     if(node.parentElement.closest("script,style"))return true;
     if(node.parentElement.closest(protectedSelector))return true;
     var p=node.parentElement;
-    if(p.tagName==="OPTION"&&p.parentElement&&/^(studentName|studentNickname)$/.test(p.parentElement.id)&&p.index>0)return true;
+    if(p.tagName==="OPTION"&&p.parentElement&&userDataSelects.indexOf(p.parentElement.id)>=0){
+      if(p.parentElement.id==="duelTab"||p.value!=="")return true;
+    }
     return false;
   }
   function translateTextNode(node){
