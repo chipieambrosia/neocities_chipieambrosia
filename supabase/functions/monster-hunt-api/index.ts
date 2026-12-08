@@ -173,6 +173,32 @@ Deno.serve(async (req: Request) => {
         for (const test of tests || []) { const counts = dates.get(String(test.id)); if (!counts?.size) continue; const [day, count] = [...counts.entries()].sort((a,b) => b[1]-a[1] || b[0].localeCompare(a[0]))[0]; test.submission_date = day; test.submission_count = count; }
         return reply({ ok: true, tests });
       }
+      if (action === 'get_caerusia_results') {
+        const testId = url.searchParams.get('test_id') || '';
+        const { test, items } = await getTest(testId, undefined, true);
+        const submissions = await db('mh_submissions', `test_id=eq.${encodeURIComponent(testId)}&select=id,student_name,caerusia_nickname,answers,automatic_scores,manual_scores,automatic_total,final_total,max_total,submitted_at,updated_at&order=student_name.asc`);
+        const publicItems = items.map((item: Json) => ({
+          id: item.id, position: item.position, attack: item.attack, block: item.block,
+          max_points: item.max_points || 1, task_label: item.task_label || 'Szókikérdezés',
+          question_type: item.question_type || 'short', choices: Array.isArray(item.choices) ? item.choices : [],
+          task_image_url: item.task_image_url || '', task_image_position: item.task_image_position || 'above',
+        }));
+        const responseData = {
+          ok: true,
+          test: {
+            id: test.id, title: test.title, group_name: test.group_name,
+            group_avatar_url: test.group_avatar_url || '', banner_url: test.banner_url || '',
+            test_type: test.test_type || 'vocab', student_roster: Array.isArray(test.student_roster) ? test.student_roster : [],
+            instructions: test.instructions || '', max_total: items.reduce((sum: number, item: Json) => sum + Number(item.max_points || 1), 0),
+          },
+          items: publicItems,
+          submissions,
+        };
+        return new Response(JSON.stringify(responseData), {
+          status: 200,
+          headers: { ...CORS, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+        });
+      }
       if (action === 'get_results') {
         const testId = url.searchParams.get('test_id') || '';
         await ensureTeacherOwnsTest(testId, user.id);
