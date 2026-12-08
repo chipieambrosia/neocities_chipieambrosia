@@ -145,6 +145,34 @@ Deno.serve(async (req: Request) => {
         const row = await getSubmission(url.searchParams.get('submission_id') || '', url.searchParams.get('token') || '');
         return reply({ ok: true, submission: { id: row.id, test_id: row.test_id, student_name: row.student_name, caerusia_nickname: row.caerusia_nickname || '', answers: row.answers, score: Number(row.final_total), max_score: Number(row.max_total) } });
       }
+      if (action === 'get_caerusia_results') {
+        const testId = url.searchParams.get('test_id') || '';
+        const accessToken = url.searchParams.get('access_token') || '';
+        if (!accessToken || accessToken !== await caerusiaReadToken(testId)) return fail('This Caerusia link is invalid.', 403);
+        const { test, items } = await getTest(testId, undefined, true);
+        const submissions = await db('mh_submissions', `test_id=eq.${encodeURIComponent(testId)}&select=id,student_name,caerusia_nickname,answers,automatic_scores,manual_scores,automatic_total,final_total,max_total,submitted_at,updated_at&order=student_name.asc`);
+        const publicItems = items.map((item: Json) => ({
+          id: item.id, position: item.position, attack: item.attack, block: item.block,
+          max_points: item.max_points || 1, task_label: item.task_label || 'Szókikérdezés',
+          question_type: item.question_type || 'short', choices: Array.isArray(item.choices) ? item.choices : [],
+          task_image_url: item.task_image_url || '', task_image_position: item.task_image_position || 'above',
+        }));
+        const responseData = {
+          ok: true,
+          test: {
+            id: test.id, title: test.title, group_name: test.group_name,
+            group_avatar_url: test.group_avatar_url || '', banner_url: test.banner_url || '',
+            test_type: test.test_type || 'vocab', student_roster: Array.isArray(test.student_roster) ? test.student_roster : [],
+            instructions: test.instructions || '', max_total: items.reduce((sum: number, item: Json) => sum + Number(item.max_points || 1), 0),
+          },
+          items: publicItems,
+          submissions,
+        };
+        return new Response(JSON.stringify(responseData), {
+          status: 200,
+          headers: { ...CORS, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+        });
+      }
       const user = await teacher(req);
       if (action === 'list_group_configs') {
         const groups = await db('mh_group_configs', 'owner_id=eq.' + encodeURIComponent(user.id) + '&select=group_name,students,group_avatar_url,nickname_overrides,updated_at&order=group_name.asc');
@@ -178,34 +206,6 @@ Deno.serve(async (req: Request) => {
         for (const row of submissions || []) { const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(row.submitted_at)); if (!dates.has(row.test_id)) dates.set(row.test_id, new Map()); const counts = dates.get(row.test_id)!; counts.set(day, (counts.get(day) || 0) + 1); }
         for (const test of tests || []) { const counts = dates.get(String(test.id)); if (!counts?.size) continue; const [day, count] = [...counts.entries()].sort((a,b) => b[1]-a[1] || b[0].localeCompare(a[0]))[0]; test.submission_date = day; test.submission_count = count; }
         return reply({ ok: true, tests });
-      }
-      if (action === 'get_caerusia_results') {
-        const testId = url.searchParams.get('test_id') || '';
-        const accessToken = url.searchParams.get('access_token') || '';
-        if (!accessToken || accessToken !== await caerusiaReadToken(testId)) return fail('This Caerusia link is invalid.', 403);
-        const { test, items } = await getTest(testId, undefined, true);
-        const submissions = await db('mh_submissions', `test_id=eq.${encodeURIComponent(testId)}&select=id,student_name,caerusia_nickname,answers,automatic_scores,manual_scores,automatic_total,final_total,max_total,submitted_at,updated_at&order=student_name.asc`);
-        const publicItems = items.map((item: Json) => ({
-          id: item.id, position: item.position, attack: item.attack, block: item.block,
-          max_points: item.max_points || 1, task_label: item.task_label || 'Szókikérdezés',
-          question_type: item.question_type || 'short', choices: Array.isArray(item.choices) ? item.choices : [],
-          task_image_url: item.task_image_url || '', task_image_position: item.task_image_position || 'above',
-        }));
-        const responseData = {
-          ok: true,
-          test: {
-            id: test.id, title: test.title, group_name: test.group_name,
-            group_avatar_url: test.group_avatar_url || '', banner_url: test.banner_url || '',
-            test_type: test.test_type || 'vocab', student_roster: Array.isArray(test.student_roster) ? test.student_roster : [],
-            instructions: test.instructions || '', max_total: items.reduce((sum: number, item: Json) => sum + Number(item.max_points || 1), 0),
-          },
-          items: publicItems,
-          submissions,
-        };
-        return new Response(JSON.stringify(responseData), {
-          status: 200,
-          headers: { ...CORS, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
-        });
       }
       if (action === 'get_results') {
         const testId = url.searchParams.get('test_id') || '';
