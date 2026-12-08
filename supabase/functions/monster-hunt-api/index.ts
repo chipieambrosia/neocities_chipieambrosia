@@ -97,6 +97,12 @@ function publicTest(test: Json, items: Json[]) {
     questions: items.map(item => ({ id: item.id, position: item.position, attack: item.attack, max_points: item.max_points, task_label: item.task_label || 'Szókikérdezés', question_type: item.question_type || 'short', choices: Array.isArray(item.choices) ? item.choices : [], task_image_url: item.task_image_url || '', task_image_position: item.task_image_position || 'above' })),
   };
 }
+async function caerusiaReadToken(testId: string) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(SERVICE_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('monster-hunt-caerusia-readonly:' + testId));
+  const binary = Array.from(new Uint8Array(signature), byte => String.fromCharCode(byte)).join('');
+  return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+}
 async function ensureTeacherOwnsTest(testId: string, ownerId: string) {
   const rows = await db('mh_tests', `id=eq.${encodeURIComponent(testId)}&owner_id=eq.${encodeURIComponent(ownerId)}&select=id,status&limit=1`);
   if (!rows?.length) throw new Error('Test not found for this teacher account.');
@@ -175,6 +181,8 @@ Deno.serve(async (req: Request) => {
       }
       if (action === 'get_caerusia_results') {
         const testId = url.searchParams.get('test_id') || '';
+        const accessToken = url.searchParams.get('access_token') || '';
+        if (!accessToken || accessToken !== await caerusiaReadToken(testId)) return fail('This Caerusia link is invalid.', 403);
         const { test, items } = await getTest(testId, undefined, true);
         const submissions = await db('mh_submissions', `test_id=eq.${encodeURIComponent(testId)}&select=id,student_name,caerusia_nickname,answers,automatic_scores,manual_scores,automatic_total,final_total,max_total,submitted_at,updated_at&order=student_name.asc`);
         const publicItems = items.map((item: Json) => ({
@@ -245,7 +253,12 @@ Deno.serve(async (req: Request) => {
       const nickname = rosterStudent ? String(rosterStudent.nickname || '').trim().slice(0, 80) : String(body.caerusia_nickname || submission.caerusia_nickname || '').trim().slice(0, 80);
       const answers = cleanAnswers(body.answers, items.length);
       const score = calculate(items, answers);
-      await db('mh_submission_revisions', '', { method: 'POST', body: JSON.stringify({ submission_id: submission.id, actor: 'student', old_answers: submission.answers, old_manual_scores: submission.manual_scores, old_final_total: submission.final_total }) });
+      await db('mh_submission_revisions', ''    if (action === 'create_caerusia_results_link') {
+      const testId = String(body.test_id || '');
+      await ensureTeacherOwnsTest(testId, user.id);
+      return reply({ ok: true, access_token: await caerusiaReadToken(testId) });
+    }
+, { method: 'POST', body: JSON.stringify({ submission_id: submission.id, actor: 'student', old_answers: submission.answers, old_manual_scores: submission.manual_scores, old_final_total: submission.final_total }) });
       await db('mh_submissions', `id=eq.${encodeURIComponent(submission.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ student_name: studentName, caerusia_nickname: nickname, answers, automatic_scores: score.scores, manual_scores: {}, automatic_total: score.total, final_total: score.total, updated_at: new Date().toISOString() }) });
       return reply({ ok: true, score: score.total, max_score: score.max });
     }
