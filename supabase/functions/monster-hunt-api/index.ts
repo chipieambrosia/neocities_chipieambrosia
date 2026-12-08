@@ -101,7 +101,7 @@ async function caerusiaReadToken(testId: string) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(SERVICE_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('monster-hunt-caerusia-readonly:' + testId));
   const binary = Array.from(new Uint8Array(signature), byte => String.fromCharCode(byte)).join('');
-  return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 async function ensureTeacherOwnsTest(testId: string, ownerId: string) {
   const rows = await db('mh_tests', `id=eq.${encodeURIComponent(testId)}&owner_id=eq.${encodeURIComponent(ownerId)}&select=id,status&limit=1`);
@@ -253,16 +253,16 @@ Deno.serve(async (req: Request) => {
       const nickname = rosterStudent ? String(rosterStudent.nickname || '').trim().slice(0, 80) : String(body.caerusia_nickname || submission.caerusia_nickname || '').trim().slice(0, 80);
       const answers = cleanAnswers(body.answers, items.length);
       const score = calculate(items, answers);
-      await db('mh_submission_revisions', ''    if (action === 'create_caerusia_results_link') {
-      const testId = String(body.test_id || '');
-      await ensureTeacherOwnsTest(testId, user.id);
-      return reply({ ok: true, access_token: await caerusiaReadToken(testId) });
-    }
-, { method: 'POST', body: JSON.stringify({ submission_id: submission.id, actor: 'student', old_answers: submission.answers, old_manual_scores: submission.manual_scores, old_final_total: submission.final_total }) });
+      await db('mh_submission_revisions', '', { method: 'POST', body: JSON.stringify({ submission_id: submission.id, actor: 'student', old_answers: submission.answers, old_manual_scores: submission.manual_scores, old_final_total: submission.final_total }) });
       await db('mh_submissions', `id=eq.${encodeURIComponent(submission.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ student_name: studentName, caerusia_nickname: nickname, answers, automatic_scores: score.scores, manual_scores: {}, automatic_total: score.total, final_total: score.total, updated_at: new Date().toISOString() }) });
       return reply({ ok: true, score: score.total, max_score: score.max });
     }
     const user = await teacher(req);
+    if (action === 'create_caerusia_results_link') {
+      const testId = String(body.test_id || '');
+      await ensureTeacherOwnsTest(testId, user.id);
+      return reply({ ok: true, access_token: await caerusiaReadToken(testId) });
+    }
     if (action === 'update_test') {
       const testId = String(body.test_id || '');
       const { test } = await getTest(testId, user.id, true);
