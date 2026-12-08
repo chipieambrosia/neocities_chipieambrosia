@@ -164,6 +164,7 @@
   const params = new URLSearchParams(location.search);
   const testId = params.get('test');
   const caerusiaTestId = params.get('caerusia_results') || params.get('caerusia_test');
+  const caerusiaAccessToken = params.get('access_token') || '';
   const boardId = params.get('board');
   const submissionId = params.get('submission');
   const editToken = params.get('token');
@@ -396,15 +397,20 @@
   function exportWorkbook(){const data=window.__resultData;if(!data)return;if(!window.XLSX){note('reviewNotice','Az Excel-exporthoz szükséges könyvtár nem töltődött be. Próbáld újratölteni az oldalt.',true);return}const rows=exportRows(data);const wb=XLSX.utils.book_new();const grades=XLSX.utils.aoa_to_sheet(rows.grades);grades['!cols']=[{wch:28},{wch:12},{wch:14},{wch:10},{wch:28}];const review=XLSX.utils.aoa_to_sheet(rows.review);review['!cols']=[{wch:26},{wch:26},{wch:14},{wch:40},{wch:20},{wch:32},{wch:30},{wch:30},{wch:16},{wch:17},{wch:15},{wch:12},{wch:14},{wch:22}];XLSX.utils.book_append_sheet(wb,grades,'Jegyek');XLSX.utils.book_append_sheet(wb,review,'Javítás');XLSX.writeFile(wb,`${exportFileBase()}_eredmenyek.xlsx`)}
   async function copyCaerusiaImportLink(){
     const data=window.__resultData;if(!data?.test?.id)return;
-    const link=`${location.origin}${location.pathname}?caerusia_results=${encodeURIComponent(data.test.id)}`;
+    let link='';
     try{
+      const grant=await api('create_caerusia_results_link',{test_id:data.test.id});
+      const url=new URL(location.pathname,location.origin);
+      url.searchParams.set('caerusia_results',data.test.id);
+      url.searchParams.set('access_token',grant.access_token);
+      link=url.href;
       if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(link);
       else{
         const field=document.createElement('textarea');field.value=link;field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.focus();field.select();
         const copied=document.execCommand('copy');field.remove();if(!copied)throw new Error('clipboard unavailable');
       }
       note('reviewNotice','A Caerusia test link kimásolva.');
-    }catch(error){window.prompt('Másold ki a dolgozat linkjét:',link)}
+    }catch(error){if(link)window.prompt('Másold ki a dolgozat linkjét:',link);else note('reviewNotice',error.message,true)}
   }
   function printAnswerKey(){
     const data=window.__resultData;if(!data)return;
@@ -505,7 +511,7 @@
     $('loginView').classList.remove('active');$('teacherView').classList.remove('active');$('studentView').classList.remove('active');$('caerusiaTestView').classList.add('active');
     document.querySelector('.shell').classList.add('review-wide');
     try{
-      const result=await api('get_caerusia_results',{test_id:caerusiaTestId},'GET',true);const test=result.test;
+      const result=await api('get_caerusia_results',{test_id:caerusiaTestId,access_token:caerusiaAccessToken},'GET',true);const test=result.test;
       $('caerusiaTestTitle').textContent=test.title||'';$('caerusiaTestGroup').textContent=test.group_name||'';
       setGroupAvatarImage('caerusiaTestGroupAvatar',test.group_avatar_url);
       const banner=$('caerusiaTestBanner');if(test.banner_url){banner.src=test.banner_url;banner.classList.remove('hidden')}else{banner.removeAttribute('src');banner.classList.add('hidden')}
@@ -576,6 +582,10 @@
     if((m=/^(.+?) · másolat$/.exec(value)))return m[1]+" · copy";
     if((m=/^(\d+) dolgozat$/.exec(value)))return m[1]+" test(s)";
     if((m=/^(\d+) kiválasztva$/.exec(value)))return m[1]+" selected";
+    if((m=/^([\s\S]*?) · kérdés \/ helyes válasz$/.exec(value)))return m[1]+" · questions / correct answers";
+    if((m=/^Helyes: ([\s\S]*) · ([\d.,]+) pont$/.exec(value)))return "Correct: "+m[1]+" · "+m[2]+" points";
+    if((m=/^([\d.,]+) \/ ([\d.,]+) pont$/.exec(value)))return m[1]+" / "+m[2]+" points";
+    if((m=/^Extra pont: ([\d.,]+)$/.exec(value)))return "Bonus points: "+m[1];
     if((m=/^(\d+) beküldés · (\d+) kérdés · a −\/\+ gombok fél ponttal módosítanak\.$/.exec(value)))return m[1]+" submissions · "+m[2]+" questions · the −/+ buttons adjust scores by half a point.";
     if((m=/^(.+), a csapásod ([\d.,]+) pontot ért!$/.exec(value)))return m[1]+", your strike scored "+m[2]+" points!";
     if((m=/^(.+), (\d+)\. kérdés pontszáma$/.exec(value)))return m[1]+", question "+m[2]+" score";
