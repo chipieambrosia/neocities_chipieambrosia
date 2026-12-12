@@ -163,7 +163,7 @@ Deno.serve(async (req: Request) => {
             id: test.id, title: test.title, group_name: test.group_name,
             group_avatar_url: test.group_avatar_url || '', banner_url: test.banner_url || '',
             test_type: test.test_type || 'vocab', student_roster: Array.isArray(test.student_roster) ? test.student_roster : [],
-            instructions: test.instructions || '', max_total: items.reduce((sum: number, item: Json) => sum + Number(item.max_points || 1), 0),
+            instructions: test.instructions || '', grade_config: test.grade_config || null, max_total: items.reduce((sum: number, item: Json) => sum + Number(item.max_points || 1), 0),
           },
           items: publicItems,
           submissions,
@@ -212,7 +212,7 @@ Deno.serve(async (req: Request) => {
         await ensureTeacherOwnsTest(testId, user.id);
         const { test, items } = await getTest(testId, user.id);
         const submissions = await db('mh_submissions', `test_id=eq.${encodeURIComponent(testId)}&select=id,student_name,caerusia_nickname,answers,automatic_scores,manual_scores,automatic_total,final_total,max_total,submitted_at,updated_at&order=submitted_at.desc`);
-        return reply({ ok: true, test: { id: test.id, title: test.title, group_name: test.group_name, group_avatar_url: test.group_avatar_url || '', banner_url: test.banner_url || '', test_type: test.test_type || 'vocab', student_roster: Array.isArray(test.student_roster) ? test.student_roster : [], instructions: test.instructions || '', source_sheet_url: test.source_sheet_url || '', source_sheet_title: test.source_sheet_title || '', source_gid: test.source_gid ?? null, monster_gif_url: test.monster_gif_url || '' }, items, submissions });
+        return reply({ ok: true, test: { id: test.id, title: test.title, group_name: test.group_name, group_avatar_url: test.group_avatar_url || '', banner_url: test.banner_url || '', test_type: test.test_type || 'vocab', student_roster: Array.isArray(test.student_roster) ? test.student_roster : [], instructions: test.instructions || '', source_sheet_url: test.source_sheet_url || '', source_sheet_title: test.source_sheet_title || '', source_gid: test.source_gid ?? null, grade_config: test.grade_config || null, monster_gif_url: test.monster_gif_url || '' }, items, submissions });
       }
       throw new Error('Unknown action.');
     }
@@ -284,7 +284,7 @@ Deno.serve(async (req: Request) => {
       if (items.length < 1 || items.length > 15) throw new Error('Egy dolgozat 1–15 kérdésből állhat.');
       if (items.some(item => !String(item.task_label || '').trim() || !String(item.attack || '').trim() || !String(item.block || '').trim() || !['short','multiple_choice'].includes(String(item.question_type || 'short')) || (String(item.question_type)==='multiple_choice' && (!Array.isArray(item.choices) || item.choices.length < 2 || !item.choices.some((choice: unknown) => String(choice).trim().toLocaleLowerCase('hu') === String(item.block).trim().toLocaleLowerCase('hu')))))) throw new Error('Ellenőrizd a feladatokat, kérdéseket, válaszokat és a feleletválasztós opciókat.');
       const roster = Array.isArray(body.student_roster) ? body.student_roster.slice(0, 100).map((student: Json) => ({ name: String(student.name || '').trim().slice(0, 120), nickname: String(student.nickname || '').trim().slice(0, 80) })).filter((student: Json) => student.name) : [];
-      await db('mh_tests', 'id=eq.' + encodeURIComponent(testId) + '&owner_id=eq.' + encodeURIComponent(user.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ title, group_name: group, group_avatar_url: groupAvatarUrl || null, banner_url: bannerUrl || null, student_roster: roster, instructions: String(body.instructions || '').slice(0, 2000), source_sheet_url: sourceUrl || null, source_sheet_title: sourceTitle || null, source_gid: sourceGid, monster_gif_url: monsterGifUrl || null, updated_at: new Date().toISOString() }) });
+      await db('mh_tests', 'id=eq.' + encodeURIComponent(testId) + '&owner_id=eq.' + encodeURIComponent(user.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ title, group_name: group, group_avatar_url: groupAvatarUrl || null, banner_url: bannerUrl || null, student_roster: roster, instructions: String(body.instructions || '').slice(0, 2000), source_sheet_url: sourceUrl || null, source_sheet_title: sourceTitle || null, source_gid: sourceGid, grade_config: body.grade_config || test.grade_config || null, monster_gif_url: monsterGifUrl || null, updated_at: new Date().toISOString() }) });
       const itemRows = items.map((item, index) => {
         const block = String(item.block || '').trim();
         return { position: index + 1, attack: String(item.attack || '').trim(), block, acceptable_answers: block.split(/\s\/\s/).map(x => x.trim()).filter(Boolean), max_points: Number(item.max_points || 1), task_label: String(item.task_label || '').trim().slice(0, 500), question_type: String(item.question_type || 'short'), choices: Array.isArray(item.choices) ? item.choices.map(String).map(x => x.trim()).filter(Boolean).slice(0, 20) : [], task_image_url: String(item.task_image_url || '').startsWith(SB_URL + '/storage/v1/object/public/mh-group-avatars/' + user.id + '/questions/') ? String(item.task_image_url) : null, task_image_position: ['left','right','above','below'].includes(String(item.task_image_position)) ? String(item.task_image_position) : 'above' };
@@ -319,7 +319,7 @@ Deno.serve(async (req: Request) => {
       if (testType === 'custom' && items.some(item => !String(item.task_label || '').trim() || !String(item.attack || '').trim() || !String(item.block || '').trim() || !['short','multiple_choice'].includes(String(item.question_type || 'short')) || (String(item.question_type)==='multiple_choice' && (!Array.isArray(item.choices) || item.choices.length < 2 || !item.choices.some((choice: unknown) => String(choice).trim().toLocaleLowerCase('hu') === String(item.block).trim().toLocaleLowerCase('hu')))))) throw new Error('Every custom question needs an instruction, question, correct answer, and valid options.');
       const testRows = await db('mh_tests', '', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
         owner_id: user.id, title, group_name: group, group_avatar_url: groupAvatarUrl || null, banner_url: bannerUrl || null, test_type: testType, student_roster: Array.isArray(body.student_roster) ? body.student_roster.slice(0, 100) : [], instructions: String(body.instructions || '').slice(0, 2000),
-        source_sheet_url: sheetUrl, source_sheet_title: sheetTitle, source_gid: gid,
+        source_sheet_url: sheetUrl, source_sheet_title: sheetTitle, source_gid: gid, grade_config: body.grade_config || {mode:'points',rounding:false,rules:[{min:0,grade:1},{min:7,grade:2},{min:9,grade:3},{min:11,grade:4},{min:13,grade:5}]},
         status: 'published', monster_gif_url: monsterGifUrl || null,
       }) });
       const test = testRows[0];
