@@ -481,7 +481,7 @@
       const score=document.createElement('strong');score.className='matrix-total';
       score.textContent=total.toLocaleString(window.monsterHuntLang==='en'?'en-GB':'hu-HU',{maximumFractionDigits:1})+' / '+maxTotal.toLocaleString(window.monsterHuntLang==='en'?'en-GB':'hu-HU')+' pont';
       const percent=document.createElement('span');percent.className='matrix-percent';percent.textContent=formatPercent(total,maxTotal)+'%';
-      const grade=document.createElement('span');grade.className='matrix-grade';grade.textContent=gradeLabel(total);
+      const grade=document.createElement('span');grade.className='matrix-grade';grade.textContent=gradeLabel(total,row.max_total,data.test.grade_config);
       stats.append(score,percent,grade);
       const bonus=document.createElement('div');bonus.className='matrix-extra';
       bonus.textContent='Extra pont: '+Number(row.manual_scores?.extra||0).toLocaleString(window.monsterHuntLang==='en'?'en-GB':'hu-HU',{maximumFractionDigits:1});
@@ -559,7 +559,7 @@
     if(boardId){await initBoard();return}
     if(caerusiaTestId){await initCaerusiaTestView();return}
     if(testId){if(submissionId&&editToken&&studentMode!=='edit')await showMonster();else await initStudent();return}
-    if(teacherKey){showTeacher();let syncError='';try{await syncGroupDuelLinks();await syncGroupConfigs()}catch(error){syncError=error.message}renderGroupSelects();updateBuildMode();await loadTests();if(syncError)note('duelNotice',`A csoportadatok felhőből való betöltése vagy mentése nem sikerült: ${syncError}`,true);return}
+    if(teacherKey){applyGradeConfig(JSON.parse(localStorage.getItem('mh-default-grade-config')||'null')||DEFAULT_GRADE_CONFIG);showTeacher();let syncError='';try{await syncGroupDuelLinks();await syncGroupConfigs()}catch(error){syncError=error.message}renderGroupSelects();updateBuildMode();await loadTests();if(syncError)note('duelNotice',`A csoportadatok felhőből való betöltése vagy mentése nem sikerült: ${syncError}`,true);return}
     $('loginView').classList.add('active');
   }
   $('teacherNav').addEventListener('click',e=>{const btn=e.target.closest('button[data-view]');if(!btn)return;showView(btn.dataset.view);if(btn.dataset.view==='archiveView')loadTests();if(btn.dataset.view==='gifLibraryView')loadGifLibrary().catch(error=>note('gifLibraryNotice',error.message,true));if(btn.dataset.view==='groupsView'){Promise.all([syncGroupDuelLinks(),syncGroupConfigs()]).then(()=>renderGroupSelects()).catch(error=>note('groupsNotice',`A csoportadatok felhőből való betöltése nem sikerült: ${error.message}`,true));loadTests()}});
