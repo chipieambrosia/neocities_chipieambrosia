@@ -373,7 +373,7 @@ Deno.serve(async (req: Request) => {
           const authUser = account.user_id ? await getAuthUserById(String(account.user_id)) : null;
           return { email: account.email, status: account.status, last_sign_in_at: authUser?.last_sign_in_at || null };
         }));
-        return reply({ ok: true, accounts });
+        return reply({ ok: true, accounts, email_notifications_enabled: Boolean(Deno.env.get('MH_REGISTRATION_RESEND_API_KEY')) });
       }
       const targetEmail = String(body.email || '').trim().toLowerCase();
       if (!targetEmail || targetEmail === ADMIN_EMAIL) throw new Error('This account cannot be approved.');
