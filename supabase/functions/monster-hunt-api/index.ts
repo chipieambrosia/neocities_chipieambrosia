@@ -1,6 +1,8 @@
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
+const ADMIN_EMAIL = 'chipie.ambrosia@gmail.com';
+const APP_URL = 'https://chipieambrosia.github.io/neocities_chipieambrosia/Monster_Hunt/';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-teacher-key',
@@ -31,6 +33,18 @@ async function upsertGroupConfig(ownerId: string, groupName: string, patch: Json
   await db('mh_group_configs', 'on_conflict=owner_id,group_name', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(row) });
   return row;
 }
+async function signedInGoogleUser(req: Request) {
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!token) throw new Error('Sign in with Google first.');
+  const authRes = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` } });
+  if (!authRes.ok) throw new Error('Google session expired. Sign in again.');
+  const user = await authRes.json();
+  const email = String(user.email || '').trim().toLowerCase();
+  if (!email) throw new Error('The Google account must provide an email address.');
+  const providers = Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : [String(user.app_metadata?.provider || '')];
+  if (!providers.includes('google')) throw new Error('Use Google sign-in for this teacher account.');
+  return user;
+}
 async function teacher(req: Request) {
   const accessKey = req.headers.get('x-teacher-key') || '';
   if (accessKey) {
@@ -39,16 +53,11 @@ async function teacher(req: Request) {
     if (access?.length) return { id: access[0].owner_id, email: 'teacher-access-link' };
     throw new Error('Ez a tanári hozzáférési link már nem érvényes.');
   }
-  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  if (!token) throw new Error('Sign in to the teacher account first.');
-  const authRes = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` } });
-  if (!authRes.ok) throw new Error('Teacher session expired. Sign in again.');
-  const user = await authRes.json();
+  const user = await signedInGoogleUser(req);
   const email = String(user.email || '').trim().toLowerCase();
-  if (!email) throw new Error('The teacher account needs a confirmed email address.');
-  const allowed = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}&select=email&limit=1`);
-  if (!allowed?.length) throw new Error('This account is not authorized for the teacher area.');
-  return user;
+  const allowed = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}&status=eq.accepted&select=email,owner_id&limit=1`);
+  if (!allowed?.length) throw new Error('Your registration is awaiting administrator approval.');
+  return { ...user, id: allowed[0].owner_id || user.id };
 }
 function normalize(value: string) {
   return value.normalize('NFKC').toLocaleLowerCase('en').replace(/[’‘`]/g, "'")
@@ -77,6 +86,39 @@ async function hashToken(token: string) {
 function randomToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return [...bytes].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function getAuthUserById(userId: string): Promise<Json | null> {
+  const response = await fetch(`${SB_URL}/auth/v1/admin/users/${encodeURIComponent(userId)}`, { headers: adminHeaders() });
+  if (!response.ok) return null;
+  const payload = await response.json();
+  return (payload?.user || payload) as Json;
+}
+async function sendAdminRegistrationEmail(email: string): Promise<boolean> {
+  const apiKey = Deno.env.get('MH_REGISTRATION_RESEND_API_KEY') || '';
+  if (!apiKey) {
+    console.warn('Registration notice not sent: MH_REGISTRATION_RESEND_API_KEY is not configured.');
+    return false;
+  }
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: 'Monster Hunt <onboarding@resend.dev>',
+        to: [ADMIN_EMAIL],
+        subject: 'Új tanári regisztráció – Monster Hunt',
+        text: `Új tanári regisztráció érkezett a Monster Hunt rendszerbe.\n\nE-mail-cím: ${email}\n\nA regisztráció jóváhagyásához lépj be a tanári felületre: ${APP_URL}`,
+      }),
+    });
+    if (!response.ok) {
+      console.error('Registration notice email request failed with status', response.status);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error('Registration notice email request failed:', error);
+    return false;
+  }
 }
 async function getTest(testId: string, ownerId?: string, allowClosed = false) {
   const visibilityFilter = ownerId ? `&owner_id=eq.${encodeURIComponent(ownerId)}` : allowClosed ? '' : '&status=eq.published';
@@ -207,6 +249,40 @@ Deno.serve(async (req: Request) => {
         for (const test of tests || []) { const counts = dates.get(String(test.id)); if (!counts?.size) continue; const [day, count] = [...counts.entries()].sort((a,b) => b[1]-a[1] || b[0].localeCompare(a[0]))[0]; test.submission_date = day; test.submission_count = count; }
         return reply({ ok: true, tests });
       }
+      // The Caerusia integration is teacher-only. Keep roster snapshots, raw answers and media out of these responses.
+      if (action === 'caerusia_list_tests' || action === 'caerusia_get_grades') {
+        const requestedGroup = (url.searchParams.get('group_name') || '').trim();
+        if (!requestedGroup || requestedGroup.length > 120) return fail('Invalid group.',400);
+        const groupKey = (name: unknown) => String(name || '').normalize('NFC').trim().toLowerCase().replace(/\s+/g,' ').replace(/\s*\.\s*/g,'.');
+        const parts = (name: unknown) => {const k=groupKey(name), m=k.match(/\s*[-–]\s*(20\d{2})\s*[-/]\s*(20\d{2})$/);return m?[k.slice(0,m.index).trim(),m[1]+m[2]]:[k,''];};
+        const requested = parts(requestedGroup);
+        const matches = (name: unknown) => {const actual=parts(name);return !!actual[0]&&actual[0]===requested[0]&&(!actual[1]||!requested[1]||actual[1]===requested[1]);};
+        const owner = encodeURIComponent(user.id);
+        const fields = 'id,title,group_name,created_at,status';
+        if (action === 'caerusia_list_tests') {
+          const tests = await db('mh_tests', `owner_id=eq.${owner}&select=${fields}&order=created_at.desc`);
+          return reply({ ok: true, tests: (tests || []).filter((t: Json) => matches(t.group_name)) });
+        }
+        const testId = url.searchParams.get('test_id') || '';
+        if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(testId)) return fail('Invalid test ID.',400);
+        const tests = await db('mh_tests', `id=eq.${encodeURIComponent(testId)}&owner_id=eq.${owner}&select=${fields}&limit=1`);
+        const test = tests?.[0];
+        if (!test || !matches(test.group_name)) return fail('No test for this teacher and group.',404);
+        const rows = await db('mh_submissions', `test_id=eq.${testId}&select=student_name,caerusia_nickname,final_total,max_total,updated_at,submitted_at&order=updated_at.desc,submitted_at.desc,id.desc`);
+        const seen = new Set<string>();
+        const grades: Json[] = [];
+        for (const row of rows || []) {
+          const name = String(row.student_name || '').trim();
+          const nameKey = name.normalize('NFC').toLowerCase().replace(/\s+/g,' ');
+          const score = Number(row.final_total), max = Number(row.max_total);
+          if (!nameKey || seen.has(nameKey) || !Number.isFinite(score) || !Number.isFinite(max) || max <= 0) continue;
+          seen.add(nameKey);
+          const rounded = Math.round(score); // Use the same thresholds as Monster Hunt's teacher review.
+          const grade = rounded>=13?5:rounded>=11?4:rounded>=9?3:rounded>=7?2:1;
+          grades.push({ student_name: name, caerusia_nickname: row.caerusia_nickname || '', grade });
+        }
+        return reply({ok:true,test,grades});
+      }
       if (action === 'get_results') {
         const testId = url.searchParams.get('test_id') || '';
         await ensureTeacherOwnsTest(testId, user.id);
@@ -219,6 +295,30 @@ Deno.serve(async (req: Request) => {
     if (req.method !== 'POST') return fail('Method not allowed.', 405);
     const body = await req.json() as Json;
     const action = String(body.action || '');
+    if (action === 'register_teacher') {
+      const user = await signedInGoogleUser(req);
+      const email = String(user.email).trim().toLowerCase();
+      const existing = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}&select=email,status,owner_id,user_id,notification_sent_at&limit=1`);
+      if (email === ADMIN_EMAIL) {
+        const ownerId = existing?.[0]?.owner_id || user.id;
+        await db('mh_teacher_allowlist', 'on_conflict=email', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ email, status: 'accepted', user_id: user.id, owner_id: ownerId }) });
+        return reply({ ok: true, email, status: 'accepted', is_admin: true });
+      }
+      if (!existing?.length) {
+        await db('mh_teacher_allowlist', 'on_conflict=email', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ email, status: 'pending', user_id: user.id }) });
+      } else if (existing[0].user_id !== user.id) {
+        await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ user_id: user.id }) });
+      }
+      const current = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}&select=email,status,notification_sent_at&limit=1`);
+      const account = current?.[0];
+      if (account && !account.notification_sent_at) {
+        const sent = await sendAdminRegistrationEmail(email);
+        if (sent) {
+          await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ notification_sent_at: new Date().toISOString() }) });
+        }
+      }
+      return reply({ ok: true, email, status: account?.status || 'pending', is_admin: false });
+    }
     if (action === 'submit') {
       const testId = String(body.test_id || '');
       const { test, items } = await getTest(testId);
@@ -258,6 +358,29 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, score: score.total, max_score: score.max });
     }
     const user = await teacher(req);
+    if (action === 'teacher_profile') {
+      const email = String(user.email || '').trim().toLowerCase();
+      const isAdmin = email === ADMIN_EMAIL;
+      if (isAdmin) await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(ADMIN_EMAIL)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ owner_id: user.id, status: 'accepted' }) });
+      return reply({ ok: true, email, is_admin: isAdmin });
+    }
+    if (action === 'list_teacher_accounts' || action === 'accept_teacher') {
+      const email = String(user.email || '').trim().toLowerCase();
+      if (email !== ADMIN_EMAIL) throw new Error('Only the Monster Hunt administrator can approve registrations.');
+      if (action === 'list_teacher_accounts') {
+        const rows = await db('mh_teacher_allowlist', 'select=email,status,user_id&order=status.desc,email.asc');
+        const accounts = await Promise.all((rows || []).map(async (account: Json) => {
+          const authUser = account.user_id ? await getAuthUserById(String(account.user_id)) : null;
+          return { email: account.email, status: account.status, last_sign_in_at: authUser?.last_sign_in_at || null };
+        }));
+        return reply({ ok: true, accounts });
+      }
+      const targetEmail = String(body.email || '').trim().toLowerCase();
+      if (!targetEmail || targetEmail === ADMIN_EMAIL) throw new Error('This account cannot be approved.');
+      const approved = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(targetEmail)}&status=eq.pending&select=email,status`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ status: 'accepted', owner_id: user.id }) });
+      if (!approved?.length) throw new Error('No pending registration was found for this email.');
+      return reply({ ok: true, email: targetEmail, status: 'accepted' });
+    }
     if (action === 'create_caerusia_results_link') {
       const testId = String(body.test_id || '');
       await ensureTeacherOwnsTest(testId, user.id);
