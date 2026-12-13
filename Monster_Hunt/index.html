@@ -131,6 +131,15 @@
     <section id="reviewView" class="view">
       <div class="panel"><div class="toolbar"><div><div class="eyebrow">Tanári eredmények</div><h1>Javítás és értékelés</h1></div><div class="actions" style="margin:0"><button id="exportWorkbookBtn" class="btn small gold" disabled>Excel · 2 lapfül</button><button id="exportGradesCsvBtn" class="btn small ghost" disabled>Jegyek CSV</button><button id="exportReviewCsvBtn" class="btn small ghost" disabled>Javítás CSV</button><button id="printAnswerKeyBtn" class="btn small ghost">Megoldókulcs PDF</button><button id="copyCaerusiaImportLinkBtn" class="btn small ghost" disabled>Caerusia test link</button></div></div><p class="muted">Az összes diák válaszát egy táblázatban látod. A helyes válasz a kérdés mellett, a bal oldali oszlopban látható. A −/+ gombok fél ponttal módosítják a választ; a fejléc extra pont mezője a végösszeghez adódik.</p><div class="field"><label for="reviewTestSelect">Dolgozat</label><select id="reviewTestSelect"><option value="">Válassz dolgozatot</option></select></div><div id="resultsGrid" class="review-matrix-wrap"></div><div class="matrix-actions"><button id="saveAllReviewsBtn" class="btn primary" disabled>Összes javítás mentése</button><span id="matrixSummary" class="muted"></span></div><div id="reviewNotice" class="notice hidden"></div></div>
     </section>
+  <section id="teacherAccessView" class="view">
+      <div class="panel"><div class="eyebrow">Adminisztráció</div><h1>Felhasználók jóváhagyása</h1>
+        <p class="muted">Itt látod a Google-fiókkal regisztrált felhasználókat. A Pending / Folyamatban állapotú regisztrációkat az Elfogadás gombbal engedélyezheted.</p>
+        <div id="teacherAccessNotice" class="notice hidden" role="status"></div>
+        <div id="teacherEmailNotificationStatus" class="notice hidden" role="status"></div>
+        <div class="actions"><button id="teacherAccessHelpBtn" class="btn ghost" type="button">Súgó az e-mail hozzáadásához</button><button id="refreshTeacherAccountsBtn" class="btn ghost" type="button">Lista frissítése</button></div>
+        <div id="teacherAccountsList" class="stack"></div>
+      </div>
+    </section>
   </section>
 
   <section id="caerusiaTestView" class="view">
@@ -160,15 +169,6 @@
       </div>
       <p id="boardStatus" class="board-status">A kivetítőn a nevek és összpontszámok látszanak, a feladatok megoldásai nem.</p>
     </main>
-    <section id="teacherAccessView" class="view">
-      <div class="panel"><div class="eyebrow">Adminisztráció</div><h1>Felhasználók jóváhagyása</h1>
-        <p class="muted">Itt látod a Google-fiókkal regisztrált felhasználókat. A Pending / Folyamatban állapotú regisztrációkat az Elfogadás gombbal engedélyezheted.</p>
-        <div id="teacherAccessNotice" class="notice hidden" role="status"></div>
-        <div id="teacherEmailNotificationStatus" class="notice hidden" role="status"></div>
-        <div class="actions"><button id="teacherAccessHelpBtn" class="btn ghost" type="button">Súgó az e-mail hozzáadásához</button><button id="refreshTeacherAccountsBtn" class="btn ghost" type="button">Lista frissítése</button></div>
-        <div id="teacherAccountsList" class="stack"></div>
-      </div>
-    </section>
   </section>
   <div id="editDecisionDialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editDecisionTitle"><div class="modal-card"><div class="eyebrow">Már van tanulói beküldés</div><h2 id="editDecisionTitle">Mit szeretnél szerkeszteni?</h2><p class="muted">A dolgozathoz már érkeztek válaszok. Készíthetsz egy másolatot ugyanahhoz a csoporthoz, így az eredeti dolgozat és annak eredményei érintetlenek maradnak. Ha az eredetit szerkeszted, a korábbi válaszokat az új kérdések szerint pontozza újra, és a kézi pontmódosítások törlődnek.</p><div id="editDecisionNotice" class="notice hidden" role="status"></div><div class="actions"><button id="cancelEditDecision" class="btn ghost">Mégse</button><button id="editOriginalBtn" class="btn danger">Eredeti szerkesztése</button><button id="editCopyBtn" class="btn primary">Másolat szerkesztése</button></div></div></div>
   <div id="testGroupDialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="testGroupDialogTitle"><div class="modal-card"><div class="eyebrow">Csoportkezelés</div><h2 id="testGroupDialogTitle">Csoport kiválasztása</h2><p id="testGroupDialogText" class="muted"></p><div class="field"><label for="testGroupTarget">Csoportcímke</label><select id="testGroupTarget"></select></div><div id="duplicateTitleField" class="field hidden"><label for="duplicateTestTitle">A másolat dolgozatneve</label><input id="duplicateTestTitle" maxlength="160"></div><div id="testGroupDialogNotice" class="notice hidden" role="status"></div><div class="actions"><button id="cancelTestGroupAction" class="btn ghost">Mégse</button><button id="confirmTestGroupAction" class="btn primary">Mentés</button></div></div></div>
