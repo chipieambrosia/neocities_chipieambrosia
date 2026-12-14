@@ -11,6 +11,25 @@ const CORS = {
 };
 
 type Json = Record<string, unknown>;
+const DEFAULT_GRADE_CONFIG: Json = { mode: 'points', rounding: false, rules: [{ min: 0, grade: 1 }, { min: 7, grade: 2 }, { min: 9, grade: 3 }, { min: 11, grade: 4 }, { min: 13, grade: 5 }] };
+function cleanGradeConfig(value: unknown): Json {
+  const config = value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {};
+  const mode = config.mode === 'percent' ? 'percent' : config.mode === 'points' ? 'points' : '';
+  if (!mode || typeof config.rounding !== 'boolean' || !Array.isArray(config.rules) || config.rules.length < 1 || config.rules.length > 10) throw new Error('Érvénytelen értékelési beállítás.');
+  const rules = (config.rules as Json[]).map(rule => {
+    const min = Number(rule.min), grade = Number(rule.grade);
+    if (!Number.isFinite(min) || min < 0 || !Number.isInteger(grade) || grade < 1 || grade > 5) throw new Error('Érvénytelen jegyhatár.');
+    return { min, grade };
+  }).sort((a,b) => a.min - b.min);
+  if (rules[0].min !== 0 || rules.some((rule,index) => index > 0 && rule.min === rules[index-1].min)) throw new Error('A jegyhatárok 0-val kezdődjenek, és ne legyen ismétlődő küszöb.');
+  return { mode, rounding: config.rounding, rules };
+}
+async function gifOwnerAllowed(url: string, ownerId: string) {
+  if (url.startsWith(`${SB_URL}/storage/v1/object/public/mh-gifs/${ownerId}/`)) return true;
+  const rows = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(ADMIN_EMAIL)}&select=owner_id,user_id&limit=1`);
+  const adminOwner = rows?.[0]?.owner_id || rows?.[0]?.user_id;
+  return !!adminOwner && url.startsWith(`${SB_URL}/storage/v1/object/public/mh-gifs/${adminOwner}/`);
+}
 const reply = (data: Json, status = 200) => new Response(JSON.stringify(data), { status, headers: CORS });
 const fail = (message: string, status = 400) => reply({ ok: false, error: message }, status);
 
@@ -230,10 +249,21 @@ Deno.serve(async (req: Request) => {
         const banners = await db('mh_group_banners', 'owner_id=eq.' + encodeURIComponent(user.id) + '&group_name=eq.' + encodeURIComponent(groupName) + '&select=id,banner_url,created_at&order=created_at.desc');
         return reply({ ok: true, banners });
       }
+      if (action === 'get_teacher_settings') {
+        const rows = await db('mh_teacher_settings', `owner_id=eq.${encodeURIComponent(user.id)}&select=grade_config&limit=1`);
+        return reply({ ok: true, settings: rows?.[0]?.grade_config ? cleanGradeConfig(rows[0].grade_config) : DEFAULT_GRADE_CONFIG });
+      }
       if (action === 'list_gifs') {
+        const source = url.searchParams.get('source') === 'admin' ? 'admin' : 'personal';
+        let galleryOwner = user.id;
+        if (source === 'admin') {
+          const adminRows = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(ADMIN_EMAIL)}&select=owner_id,user_id&limit=1`);
+          galleryOwner = String(adminRows?.[0]?.owner_id || adminRows?.[0]?.user_id || '');
+          if (!galleryOwner) throw new Error('Az admin GIF-galéria nem érhető el.');
+        }
         const [tests, library] = await Promise.all([
-          db('mh_tests', `owner_id=eq.${encodeURIComponent(user.id)}&select=title,monster_gif_url,created_at&monster_gif_url=not.is.null&order=created_at.desc`),
-          db('mh_gif_library', `owner_id=eq.${encodeURIComponent(user.id)}&select=gif_url,label,created_at&order=created_at.desc`),
+          db('mh_tests', `owner_id=eq.${encodeURIComponent(galleryOwner)}&select=title,monster_gif_url,created_at&monster_gif_url=not.is.null&order=created_at.desc`),
+          db('mh_gif_library', `owner_id=eq.${encodeURIComponent(galleryOwner)}&select=gif_url,label,created_at&order=created_at.desc`),
         ]);
         const byUrl = new Map<string, Json>();
         for (const row of library || []) byUrl.set(String(row.gif_url), { gif_url: row.gif_url, label: row.label || 'Feltöltött GIF', created_at: row.created_at });
@@ -358,6 +388,11 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, score: score.total, max_score: score.max });
     }
     const user = await teacher(req);
+    if (action === 'save_teacher_settings') {
+      const config = cleanGradeConfig(body.grade_config);
+      await db('mh_teacher_settings', 'on_conflict=owner_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ owner_id: user.id, grade_config: config, updated_at: new Date().toISOString() }) });
+      return reply({ ok: true, settings: config });
+    }
     if (action === 'teacher_profile') {
       const email = String(user.email || '').trim().toLowerCase();
       const isAdmin = email === ADMIN_EMAIL;
@@ -377,7 +412,10 @@ Deno.serve(async (req: Request) => {
       }
       const targetEmail = String(body.email || '').trim().toLowerCase();
       if (!targetEmail || targetEmail === ADMIN_EMAIL) throw new Error('This account cannot be approved.');
-      const approved = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(targetEmail)}&status=eq.pending&select=email,status`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ status: 'accepted', owner_id: user.id }) });
+      const target = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(targetEmail)}&status=eq.pending&select=email,user_id&limit=1`);
+      const targetOwnerId = String(target?.[0]?.user_id || '');
+      if (!targetOwnerId) throw new Error('The registered Google account was not found. Ask the teacher to sign in again.');
+      const approved = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(targetEmail)}&status=eq.pending`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ status: 'accepted', owner_id: targetOwnerId }) });
       if (!approved?.length) throw new Error('No pending registration was found for this email.');
       return reply({ ok: true, email: targetEmail, status: 'accepted' });
     }
@@ -401,7 +439,7 @@ Deno.serve(async (req: Request) => {
       const items = Array.isArray(body.items) ? body.items as Json[] : [];
       if (!title || title.length > 160) throw new Error('Adj meg egy legfeljebb 160 karakteres dolgozatnevet.');
       if (testType === 'vocab' && (!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(sourceUrl) || !sourceTitle || !Number.isSafeInteger(sourceGid))) throw new Error('A Duel List forrásadatai hiányoznak.');
-      if (monsterGifUrl && !monsterGifUrl.startsWith(SB_URL + '/storage/v1/object/public/mh-gifs/' + user.id + '/')) throw new Error('Csak a saját fiókod GIF-jét választhatod.');
+      if (monsterGifUrl && !(await gifOwnerAllowed(monsterGifUrl, user.id))) throw new Error('Csak a saját vagy az admin alapértelmezett galéria GIF-jét választhatod.');
       if (groupAvatarUrl && !groupAvatarUrl.startsWith(SB_URL + '/storage/v1/object/public/mh-group-avatars/' + user.id + '/groups/')) throw new Error('Érvénytelen csoportkép.');
       if (bannerUrl && !bannerUrl.startsWith(SB_URL + '/storage/v1/object/public/mh-group-avatars/' + user.id + '/banners/')) throw new Error('Érvénytelen csoportbanner.');
       if (items.length < 1 || items.length > 15) throw new Error('Egy dolgozat 1–15 kérdésből állhat.');
@@ -434,7 +472,7 @@ Deno.serve(async (req: Request) => {
       const items = Array.isArray(body.items) ? body.items as Json[] : [];
       if (title.length < 1 || title.length > 160) throw new Error('Give the test a title.');
       if (testType === 'vocab' && !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(sheetUrl)) throw new Error('Use a Google Sheets link.');
-      if (monsterGifUrl && !monsterGifUrl.startsWith(`${SB_URL}/storage/v1/object/public/mh-gifs/${user.id}/`)) throw new Error('Choose a GIF uploaded by this teacher account.');
+      if (monsterGifUrl && !(await gifOwnerAllowed(monsterGifUrl, user.id))) throw new Error('Choose a GIF from your own or the administrator default gallery.');
       if (groupAvatarUrl && !groupAvatarUrl.startsWith(`${SB_URL}/storage/v1/object/public/mh-group-avatars/${user.id}/groups/`)) throw new Error('Choose a group avatar uploaded by this teacher account.');
       if (bannerUrl && !bannerUrl.startsWith(`${SB_URL}/storage/v1/object/public/mh-group-avatars/${user.id}/banners/`)) throw new Error('Choose a banner uploaded by this teacher account.');
       if (items.length < 1 || items.length > 15) throw new Error('A test must contain between 1 and 15 questions.');
