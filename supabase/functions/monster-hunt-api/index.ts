@@ -328,7 +328,7 @@ Deno.serve(async (req: Request) => {
     if (action === 'register_teacher') {
       const user = await signedInGoogleUser(req);
       const email = String(user.email).trim().toLowerCase();
-      const existing = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}&select=email,status,owner_id,user_id,notification_sent_at&limit=1`);
+      const existing = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}&select=email,status,owner_id,user_id,notification_sent_at,created_at&limit=1`);
       if (email === ADMIN_EMAIL) {
         const ownerId = existing?.[0]?.owner_id || user.id;
         await db('mh_teacher_allowlist', 'on_conflict=email', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ email, status: 'accepted', user_id: user.id, owner_id: ownerId }) });
@@ -339,8 +339,18 @@ Deno.serve(async (req: Request) => {
       } else if (existing[0].user_id !== user.id) {
         await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ user_id: user.id }) });
       }
-      const current = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}&select=email,status,notification_sent_at&limit=1`);
+      const current = await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}&select=email,status,owner_id,user_id,created_at,notification_sent_at&limit=1`);
       const account = current?.[0];
+      if (account?.status === 'pending') {
+        const authUser = await getAuthUserById(user.id);
+        const firstLogin = Date.parse(String(account.created_at || ''));
+        const latestLogin = Date.parse(String(authUser?.last_sign_in_at || ''));
+        if (Number.isFinite(firstLogin) && Number.isFinite(latestLogin) && latestLogin > firstLogin) {
+          await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(email)}&status=eq.pending`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'accepted', owner_id: user.id }) });
+          account.status = 'accepted';
+          account.owner_id = user.id;
+        }
+      }
       if (account && !account.notification_sent_at) {
         const sent = await sendAdminRegistrationEmail(email);
         if (sent) {
@@ -403,10 +413,17 @@ Deno.serve(async (req: Request) => {
       const email = String(user.email || '').trim().toLowerCase();
       if (email !== ADMIN_EMAIL) throw new Error('Only the Monster Hunt administrator can approve registrations.');
       if (action === 'list_teacher_accounts') {
-        const rows = await db('mh_teacher_allowlist', 'select=email,status,user_id&order=status.desc,email.asc');
+        const rows = await db('mh_teacher_allowlist', 'select=email,status,user_id,created_at&order=status.desc,email.asc');
         const accounts = await Promise.all((rows || []).map(async (account: Json) => {
           const authUser = account.user_id ? await getAuthUserById(String(account.user_id)) : null;
-          return { email: account.email, status: account.status, last_sign_in_at: authUser?.last_sign_in_at || null };
+          let status = String(account.status || 'pending');
+          const firstLogin = Date.parse(String(account.created_at || ''));
+          const latestLogin = Date.parse(String(authUser?.last_sign_in_at || ''));
+          if (status === 'pending' && account.user_id && Number.isFinite(firstLogin) && Number.isFinite(latestLogin) && latestLogin > firstLogin) {
+            await db('mh_teacher_allowlist', `email=eq.${encodeURIComponent(String(account.email))}&status=eq.pending`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'accepted', owner_id: account.user_id }) });
+            status = 'accepted';
+          }
+          return { email: account.email, status, last_sign_in_at: authUser?.last_sign_in_at || null };
         }));
         return reply({ ok: true, accounts, email_notifications_enabled: Boolean(Deno.env.get('MH_REGISTRATION_RESEND_API_KEY')) });
       }
