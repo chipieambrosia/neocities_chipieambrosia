@@ -88,8 +88,20 @@ const T=(h,e)=>en?e:h,typ=c=>c<9?0:c<12?1:c<14?2:c<16?3:c-16<2?c-12:6,
 nameOf=c=>(en?['Snowball','Cold Hands','Snow Angel','Yellow Snowball','Blizzard','Snowstorm','Junk']:['Hógolyó','Fagyos kezek','Hóangyal','Sárga hógolyó','Blizzard','Snowstorm','Kacat'])[typ(c)]
 const desc=c=>T(['Dobj meg egy ellenfelet. Találatkor 1 életet veszít.','Reakció. Megállít egy dobást, akár más helyett is.','Visszaad egy életet a saját körödben vagy az utolsó élet elvesztésekor.','Reakció. A dobó veszít egy életet, ha saját Fagyos kezekkel nem védi ki.','Válassz irányt. A következő körödig csak a szomszéd dobható meg.','Mindenki eldob egy véletlen lapot vagy egy építőelemet. A kész hóvár véd.','Egy elem a háromhoz. A félkész fal helyet foglal a kezedben.'][typ(c)],['Throw at a rival. A hit costs one life.','Reaction. Cancel a throw, including one targeting a friend.','Recover one life on your turn or as a last chance.','Reaction. The thrower loses one life unless they play Cold Hands themselves.','Choose a direction. Only the next neighbor can be hit until your next turn.','Everyone discards a random card or a building piece. Completed forts protect.','One of three pieces. Unfinished walls count toward your hand.'][typ(c)])
 const snowSound=(()=>{
-let ctx,fxGain,musicGain,noise,tracks=[],pos=0,url,player=new Audio(),opt={fx:65,music:32,mute:false}
+let ctx,fxGain,musicGain,noise,tracks=[],pos=0,url,player=new Audio(),opt={fx:65,music:12,mute:false}
 try{Object.assign(opt,JSON.parse(localStorage.getItem('snowAudio1')))}catch{}
+if(!opt.scoreVersion){opt.music=Math.min(12,opt.music);opt.scoreVersion=1}
+let scene='',manual=false,paused=false,fadeTimer
+function score(){
+if(!noise||manual||scene===(playing?'battle':'menu'))return
+scene=playing?'battle':'menu'
+clearTimeout(fadeTimer)
+const switchTrack=()=>{
+tracks=(scene==='battle'?[1,2,3]:[0]).map(i=>({src:'track'+i+'.mp3',name:i?T('Csata ','Battle ')+i:T('Főmenü','Main menu')}))
+pos=0;loadTrack()}
+if(player.paused)switchTrack()
+else{musicGain.gain.setTargetAtTime(0,ctx.currentTime,.09);fadeTimer=setTimeout(switchTrack,450)}
+}
 const panel=document.createElement('dialog')
 panel.id='soundPanel';document.body.append(panel)
 function update(){
@@ -106,7 +118,7 @@ ctx.createMediaElementSource(player).connect(musicGain)
 noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
 let a=noise.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=2*Math.random()-1
 update()}
-if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+if(ctx.state==='suspended')ctx.resume().catch(()=>{});score();if(!paused&&player.src&&player.paused&&!player.error)play()
 }catch{}
 }
 for(let e of ['pointerdown','keydown','click'])document.addEventListener(e,unlock,true)
@@ -125,7 +137,8 @@ function mute(){opt.mute=!opt.mute;update()}
 function buttons(){return '<button class=snowMute onclick="snowSound.mute()" aria-pressed="'+opt.mute+'" aria-label="'+T('Némítás','Mute')+'">'+(opt.mute?'🔇':'🔊')+'</button><button onclick="snowSound.open()" aria-label="'+T('Hangbeállítások','Audio settings')+'">♫</button>'}
 function status(){let b=panel.querySelector('#audioPlay');if(b){b.disabled=!tracks.length;b.textContent=player.paused?'▶':'Ⅱ';panel.querySelector('#audioTitle').textContent=player.error?T('Nem játszható le','Cannot play'):tracks[pos]?.name||T('Válassz MP3-fájlokat az eszközödről.','Choose MP3 files on your device.')}}
 function play(){player.play().then(status).catch(status)}
-function loadTrack(){if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(tracks[pos]);player.src=url;play();status()}
+function loadTrack(){if(url)URL.revokeObjectURL(url);url=tracks[pos].src?null:URL.createObjectURL(tracks[pos]);player.loop=tracks.length===1;player.src=url||tracks[pos].src;if(musicGain){let g=musicGain.gain;g.cancelScheduledValues(ctx.currentTime);g.setValueAtTime(0,ctx.currentTime)}if(!paused)play();status()}
+player.onplaying=()=>{if(musicGain)musicGain.gain.setTargetAtTime(opt.mute?0:opt.music/100,ctx.currentTime,.38);status()}
 player.onended=()=>{pos=(pos+1)%tracks.length;loadTrack()};player.onerror=status
 function open(){
 const slider=(key,label)=>'<label>'+label+' <output>'+opt[key]+'%</output><input type=range min=0 max=100 value="'+opt[key]+'" data-vol="'+key+'"></label>'
@@ -133,14 +146,14 @@ panel.innerHTML='<h2>♫ '+T('Hangbeállítások','Audio settings')+'</h2>'+slid
 panel.querySelectorAll('[data-vol]').forEach(x=>x.oninput=()=>{opt[x.dataset.vol]=+x.value;x.previousElementSibling.textContent=x.value+'%';update()})
 $('testBall').onclick=()=>{toss();setTimeout(hit,590)};$('testFort').onclick=fort
 $('audioPick').onclick=()=>$('mp3files').click()
-$('mp3files').onchange=e=>{if(e.target.files.length){tracks=Array.from(e.target.files);pos=0;loadTrack()}}
-$('audioPlay').onclick=()=>{if(player.paused)play();else player.pause();status()}
+$('mp3files').onchange=e=>{if(e.target.files.length){clearTimeout(fadeTimer);manual=true;paused=false;tracks=Array.from(e.target.files);pos=0;loadTrack()}}
+$('audioPlay').onclick=()=>{paused=!player.paused;if(!paused)play();else player.pause();status()}
 $('audioDone').onclick=()=>panel.close();update();status();panel.showModal()
 }
-return {buttons,open,mute,toss,hit,fort}
+return {buttons,open,mute,toss,hit,fort,score}
 })()
 
-function header(){$('top').innerHTML='<b>❄ '+T('Hógolyócsata','Snowball Fight')+'</b><div class=row>'+snowSound.buttons()+'<button onclick="rules()">'+T('Szabályok','Rules')+'</button>'+(playing?'<button onclick="historyBox()">☷ '+T('Napló','Log')+'</button><button onclick="quit()">⌂</button>':'<button onclick="en=!en;home()">'+T('English','Magyar')+'</button>')+'</div>'}
+function header(){snowSound.score();$('top').innerHTML='<b>❄ '+T('Hógolyócsata','Snowball Fight')+'</b><div class=row>'+snowSound.buttons()+'<button onclick="rules()">'+T('Szabályok','Rules')+'</button>'+(playing?'<button onclick="historyBox()">☷ '+T('Napló','Log')+'</button><button onclick="quit()">⌂</button>':'<button onclick="en=!en;home()">'+T('English','Magyar')+'</button>')+'</div>'}
 let nickname=''
 try{nickname=localStorage.getItem('snowNick')||''}catch{}
 function safeNick(){return nickname.trim().slice(0,16).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')}
