@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'Monster_Hunt/**'
+      - 'Hogolyocsata/**'
       - '.github/workflows/deploy-monster-hunt.yml'
   workflow_dispatch:
 
@@ -32,7 +33,8 @@ jobs:
         run: |
           mkdir -p _site/Monster_Hunt
           cp -R Monster_Hunt/. _site/Monster_Hunt/
-          echo "Prepared current Monster Hunt site files."
+          mkdir -p _site/Hogolyocsata
+          cp Hogolyocsata/index.html Hogolyocsata/gep.html _site/Hogolyocsata/
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
