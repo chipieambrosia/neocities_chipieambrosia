@@ -108,9 +108,10 @@ function netMenu(){
 return '<button class=gold onclick="connectRoom(true)">'+T('Szoba létrehozása','Host a room')+'</button><label>'+T('Csatlakozás PIN-kóddal','Join with PIN')+'</label><div class=row><input id=pin inputmode=numeric maxlength=4 placeholder="0000" autocomplete=off><button onclick="connectRoom(false)">'+T('Csatlakozás','Join')+'</button></div><small id=notice>'+T('2–4 játékos · Internet szükséges','2–4 players · Internet required')+'</small>'
 }
 function trouble(s){if(ended)return;ended=true;answer=null;if(pop.open)pop.close();pop.innerHTML='<h2>'+clean(s)+'</h2><button onclick="location.reload()">'+T('Vissza','Return')+'</button>';pop.oncancel=e=>e.preventDefault();pop.showModal()}
+function changeFace(i){if(host){if(!playing&&!members.some(m=>m.avatar===i)){members[0].avatar=i;roster()}}else link.send({kind:'face',i})}
 function lobby(arr){
 $('top').innerHTML='<b>❄ '+T('Hógolyócsata','Snowball Fight')+'</b>'
-app.innerHTML='<div class=home><section class=panel><label>'+T('Szoba PIN-kódja','Room PIN')+'</label><h1 style="letter-spacing:8px">'+pin+'</h1>'+arr.map((p,i)=>'<div class="row roster">'+portrait(p.avatar)+'<b>'+clean(p.n)+'</b>'+(i?'':' ♛')+'</div>').join('')+'<small>'+T('Tartsd nyitva ezt a lapot a játék végéig.','Keep this tab open until the game ends.')+'</small>'+(host?'<button class=gold onclick="launch()" '+(arr.length<2?'disabled':'')+'>'+T('Indítás','Start')+' · '+arr.length+'/4</button>':'<p>'+T('Várakozás a házigazdára…','Waiting for host…')+'</p>')+'<br><br><button onclick="location.reload()">'+T('Kilépés','Leave')+'</button></section></div>'
+app.innerHTML='<div class=home><section class=panel><label>'+T('Szoba PIN-kódja','Room PIN')+'</label><h1 style="letter-spacing:8px">'+pin+'</h1>'+arr.map((p,i)=>'<div class="row roster">'+portrait(p.avatar)+'<b>'+clean(p.n)+'</b>'+(i?'':' ♛')+'</div>').join('')+'<label>'+T('Válassz szabad portrét','Choose an available portrait')+'</label><div class=faces>'+portraits.map((_,i)=>'<button aria-label="'+T('Portré ','Portrait ')+(i+1)+'" '+(arr.some(m=>m.avatar===i)?'disabled':'')+' onclick="changeFace('+i+')">'+portrait(i)+'</button>').join('')+'</div><small>'+T('Tartsd nyitva ezt a lapot a játék végéig.','Keep this tab open until the game ends.')+'</small>'+(host?'<button class=gold onclick="launch()" '+(arr.length<2?'disabled':'')+'>'+T('Indítás','Start')+' · '+arr.length+'/4</button>':'<p>'+T('Várakozás a házigazdára…','Waiting for host…')+'</p>')+'<br><br><button onclick="location.reload()">'+T('Kilépés','Leave')+'</button></section></div>'
 }
 function eachGuest(fn){if(host)members.slice(1).forEach((m,i)=>{if(m.conn?.open)fn(m.conn,i+1)})}
 function roster(){let arr=members.map(({n,avatar})=>({n,avatar}));lobby(arr);eachGuest(c=>c.send({kind:'lobby',arr,en}))}
@@ -134,6 +135,7 @@ let free=portraits.map((_,i)=>i).filter(i=>!members.some(m=>m.avatar===i))
 player={n,token,conn:c,avatar:free.includes(d.avatar)?d.avatar:free[0]};members.push(player)}
 if(!playing)roster();else{statusNet();syncBoard(T('Újracsatlakozás','Reconnected'),c)}
 return}
+if(player&&player.conn===c&&!playing&&d.kind==='face'&&Number.isInteger(d.i)&&portraits[d.i]&&!members.some(m=>m.avatar===d.i)){player.avatar=d.i;roster();return}
 if(player&&player.conn===c&&pendingMove&&pendingMove.p===P[members.indexOf(player)]&&d.seq===pendingMove.seq&&d.kind==='reply'&&pendingMove.allowed.includes(d.value)){
 let task=pendingMove;pendingMove=null;task.resolve(d.value)}
 })
