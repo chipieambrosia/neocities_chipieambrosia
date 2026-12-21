@@ -35,6 +35,14 @@ jobs:
           cp -R Monster_Hunt/. _site/Monster_Hunt/
           mkdir -p _site/Hogolyocsata
           cp Hogolyocsata/index.html Hogolyocsata/gep.html _site/Hogolyocsata/
+          base64 -d Hogolyocsata/track0.b64 > _site/Hogolyocsata/track0.mp3
+          echo "2efb118fa98c7630857a89682ce7e7cde405fe1ce989ee9ea6053829a88db499  _site/Hogolyocsata/track0.mp3" | sha256sum -c -
+          base64 -d Hogolyocsata/track1.b64 > _site/Hogolyocsata/track1.mp3
+          echo "e77a00328bc84db7772beed3f1e6c7344e8a409748213d7dc7facd98f730fc25  _site/Hogolyocsata/track1.mp3" | sha256sum -c -
+          base64 -d Hogolyocsata/track2.b64 > _site/Hogolyocsata/track2.mp3
+          echo "070e11978b894e66c2794b85aa04f0f46143aa634e7e7dea33af42a876c93045  _site/Hogolyocsata/track2.mp3" | sha256sum -c -
+          base64 -d Hogolyocsata/track3.b64 > _site/Hogolyocsata/track3.mp3
+          echo "34da21107037c0d46149fba2f6048e959786dfdb549a5e846a4319359bec4723  _site/Hogolyocsata/track3.mp3" | sha256sum -c -
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
