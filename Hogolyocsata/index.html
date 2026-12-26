@@ -127,7 +127,7 @@ const art=["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDA
 let en=false,count=2,level=1,P,deck,bin,wind,cur,shots,log,playing=false,answer,locked=false
 const T=(h,e)=>en?e:h,typ=c=>c<9?0:c<12?1:c<14?2:c<16?3:c-16<2?c-12:6,
 nameOf=c=>(en?['Snowball','Cold Hands','Snow Angel','Yellow Snowball','Blizzard','Snowstorm','Junk']:['Hógolyó','Fagyos kezek','Hóangyal','Sárga hógolyó','Hóvihar','Hóförgeteg','Kacat'])[typ(c)]
-const desc=c=>T(['Dobj meg egy ellenfelet. Találatkor 1 életet veszít.','Reakció. Megállít egy dobást, akár más helyett is.','Visszaad egy életet a saját körödben vagy az utolsó élet elvesztésekor.','Reakció. A dobó veszít egy életet, ha saját Fagyos kezekkel nem védi ki.','Válassz irányt. A következő körödig csak a szomszéd dobható meg.','Mindenki eldob egy véletlen lapot vagy egy építőelemet. A kész hóvár véd.','Egy elem a háromhoz. A félkész fal helyet foglal a kezedben.'][typ(c)],['Throw at a rival. A hit costs one life.','Reaction. Cancel a throw, including one targeting a friend.','Recover one life on your turn or as a last chance.','Reaction. The thrower loses one life unless they play Cold Hands themselves.','Choose a direction. Only the next neighbor can be hit until your next turn.','Everyone discards a random card or a building piece. Completed forts protect.','One of three pieces. Unfinished walls count toward your hand.'][typ(c)])
+const desc=c=>teams&&typ(c)===2?T('A saját körödben adj 1 életet magadnak vagy egy élő csapattársadnak.','On your turn, give yourself or a living teammate 1 life.'):T(['Dobj meg egy ellenfelet. Találatkor 1 életet veszít.','Reakció. Megállít egy dobást, akár más helyett is.','Visszaad egy életet a saját körödben vagy az utolsó élet elvesztésekor.','Reakció. A dobó veszít egy életet, ha saját Fagyos kezekkel nem védi ki.','Válassz irányt. A következő körödig csak a szomszéd dobható meg.','Mindenki eldob egy véletlen lapot vagy egy építőelemet. A kész hóvár véd.','Egy elem a háromhoz. A félkész fal helyet foglal a kezedben.'][typ(c)],['Throw at a rival. A hit costs one life.','Reaction. Cancel a throw, including one targeting a friend.','Recover one life on your turn or as a last chance.','Reaction. The thrower loses one life unless they play Cold Hands themselves.','Choose a direction. Only the next neighbor can be hit until your next turn.','Everyone discards a random card or a building piece. Completed forts protect.','One of three pieces. Unfinished walls count toward your hand.'][typ(c)])
 const snowSound=(()=>{
 let ctx,fxGain,musicGain,noise,tracks=[],pos=0,url,player=new Audio(),opt={fx:65,music:12,mute:false}
 try{Object.assign(opt,JSON.parse(localStorage.getItem('snowAudio1')))}catch{}
@@ -408,7 +408,7 @@ $('trail').innerHTML=trail.concat(preview?[preview]:[]).map(({c,p,lost,pending})
 function aim(a,c){
 preview={c,p:P[0],pending:true}
 return new Promise(resolve=>{
-render(T('Kattints egy havas keretű játékosra!','Select a snowy target!'),[back()])
+render(typ(c)===2?T('Ki kapjon egy életet?','Who should gain a life?'):T('Kattints egy havas keretű játékosra!','Select a snowy target!'),[back()])
 answer=()=>done(null)
 function done(q){if(!answer)return;answer=null;preview=null;document.querySelectorAll('.target').forEach(el=>{el.classList.remove('target');el.onclick=el.onkeydown=null;el.removeAttribute('tabindex')});showTrail();resolve(q)}
 for(let q of a){let el=$('s'+q.id).parentElement;el.classList.add('target');el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',q.n);el.onclick=()=>done(q);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();done(q)}}}
@@ -519,16 +519,23 @@ else if(r==null){if(q.f.length===3){if(!counter){bin.push(...q.f);q.f=[]}await s
 if(!counter&&shots.length===2&&q.hp&&p.hp&&living().length>1&&has(q,0)){let idx=await promptFor(q,T('Visszadobsz?','Counterthrow?'),[pass()],[0]);if(idx!=null)await attack(q,p,true,q.h[idx])}
 }
 
-function legal(p,t){return t===0?targets(p).length>0:!!p.hp&&(t===2?p.hp<4:t===6?p.f.length<3:t===4||t===5)}
+function healTargets(p){return (teams?P:[p]).filter(q=>q.team===p.team&&q.hp>0&&q.hp<4)}
+function legal(p,t){return t===0?targets(p).length>0:!!p.hp&&(t===2?healTargets(p).length>0:t===6?p.f.length<3:t===4||t===5)}
 function best(a){return a.map(q=>[q,(q.f.length===3?5:0)+q.hp+(level===2?q.h.length*.65:0)+Math.random()]).sort((a,b)=>a[1]-b[1])[0][0]}
 async function action(p,c){
 let t=typ(c),a=targets(p),m=nameOf(c)+' · '+desc(c)
 if(!legal(p,t)){if(!p.id)await promptFor(p,m,[back()]);return}
 if(t===0){let q=await aimFor(p,a,c);if(q){shots.push(q);await attack(p,q,false,c)}return}
 if(t===4){let d=await promptFor(p,m,[['← '+T('Balra','Left'),-1],[T('Jobbra','Right')+' →',1],back()]);if(!d)return;if(wind)bin.push(wind.c);wind={d,owner:p,c};weather()}
-await showPlay(p,c)
+let healed=p
+if(t===2&&teams){
+ let choices=healTargets(p)
+ healed=p.bot?choices.reduce((a,b)=>a.hp<=b.hp?a:b):await aimFor(p,choices,c)
+ if(!choices.includes(healed))return
+}
+await showPlay(p,c,t===2&&teams?healed:null)
 if(t===4)p.h.splice(p.h.indexOf(c),1);else use(p,c);if(t===6){p.f.push(bin.pop());if(p.f.length===3){let s=p.n+' · '+T('Elkészült a hóvár!','Fort complete!');log.push(s);render(s);snowSound.fort();eachGuest(c=>c.send({kind:'fortSound'}));let f=$('w'+p.id);Array.from(f.children).forEach((el,i)=>el.animate([{opacity:0,transform:'translateY(-42px) rotate(10deg)'},{opacity:1,transform:'translateY(0)'}],{duration:420,delay:i*165,fill:'backwards'}));f.animate([{transform:'scale(1)'},{transform:'translateY(-6px) scale(1.18)'},{transform:'scale(1)'}],1350);await wait(850);burst(p);await wait(550);return}}
-if(t===2){p.hp++;burst(p)}
+if(t===2){healed.hp++;burst(healed);if(teams){await say(p.n+' · '+nameOf(c)+' → '+healed.n+' +1 ♥');return}}
 if(t===4||t===5){for(let j=0;j<90;j++){let d=dot(Math.random()*innerWidth,Math.random()*innerHeight,1+Math.random()*4);d.animate([{opacity:1},{transform:'translate('+(t===4?wind.d*550:Math.random()*500-250)+'px,220px)',opacity:0}],900).finished.then(()=>d.remove())}}
 await say(p.n+' · '+nameOf(c)+(t===6?' '+p.f.length+'/3':''))
 if(t===5)for(let q of P){if(q.f.length===3||!q.f.length&&!q.h.length)continue
